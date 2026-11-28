@@ -195,7 +195,7 @@ button.small{font-size:.85rem;padding:.4em .9em;border-radius:12px}
     <div class="opt"><label>もんだいの数</label><div class="chips" id="optCount"></div></div>
     <div class="opt"><label>出し方</label><div class="chips" id="optMode"></div>
       <p class="note" id="modeNote"></p></div>
-    <div class="opt"><label>こたえあわせ</label><div class="chips" id="optGrade"></div>
+    <div class="opt" hidden><label>こたえあわせ</label><div class="chips" id="optGrade"></div>
       <p class="note" id="gradeNote"></p></div>
     <p class="credit">地図データ：MapSVG（CC BY 4.0）／ 成績はこのiPadの中だけに保存されます</p>
   </div>
@@ -344,6 +344,7 @@ function loadUser(i){
   DB={pref:{},hist:[],log:[],set:{range:"all",count:10,mode:"normal",grade:"self"}};
   try{const s=JSON.parse(localStorage.getItem(userKey(i))||"null"); if(s){DB={...DB,...s,set:{...DB.set,...(s.set||{})}}}}catch(e){}
   if(!Array.isArray(DB.log))DB.log=[];
+  DB.set.grade="self";   // 自動（スクリブル）は使わない
 }
 loadUser(USERS.cur);
 function save(){try{localStorage.setItem(userKey(USERS.cur),JSON.stringify(DB))}catch(e){}}
@@ -536,7 +537,7 @@ function layoutMasu(p){
 function redraw(){
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.lineCap="round";ctx.lineJoin="round";ctx.strokeStyle=getComputedStyle(document.body).getPropertyValue("--ink").trim()||"#222";
-  const base=Math.max(3,M*.055);
+  const base=Math.max(2,M*.032);
   for(const s of strokes.concat(cur?[cur]:[])){
     for(let i=1;i<s.length;i++){const a=s[i-1],b=s[i];ctx.lineWidth=base*(.55+b.p*.9);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
     if(s.length===1){ctx.beginPath();ctx.arc(s[0].x,s[0].y,base*.5,0,7);ctx.fillStyle=ctx.strokeStyle;ctx.fill()}
@@ -680,7 +681,7 @@ function drawInk(cv,rec,cell){
   for(let i=0;i<n;i++){c.beginPath();c.moveTo(i*cell+cell/2,0);c.lineTo(i*cell+cell/2,H);c.moveTo(i*cell,H/2);c.lineTo(i*cell+cell,H/2);c.stroke()}
   c.strokeStyle=css.getPropertyValue("--masu").trim();c.lineWidth=2;
   for(let i=0;i<n;i++)c.strokeRect(i*cell+1,1,cell-2,H-2);
-  c.strokeStyle=css.getPropertyValue("--ink").trim();c.lineCap="round";c.lineJoin="round";c.lineWidth=Math.max(2,cell*.06);
+  c.strokeStyle=css.getPropertyValue("--ink").trim();c.lineCap="round";c.lineJoin="round";c.lineWidth=Math.max(1.5,cell*.035);
   const k=cell/100;
   for(const st of rec.st||[]){c.beginPath();for(let j=0;j<st.length;j+=2){const x=st[j]*k,y=st[j+1]*k; j?c.lineTo(x,y):c.moveTo(x,y)}
     if(st.length===2)c.lineTo(st[0]*k+.1,st[1]*k); c.stroke()}
