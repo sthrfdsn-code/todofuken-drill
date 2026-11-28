@@ -85,6 +85,15 @@ h1,h2{text-wrap:balance;margin:0;line-height:1.25}
 .ring{fill:none;stroke:var(--target);stroke-width:1.4;animation:pulse 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes pulse{0%,100%{opacity:.9;transform:scale(1)}50%{opacity:.25;transform:scale(1.18)}}
 @media (prefers-reduced-motion:reduce){.ring{animation:none}}
+.quizBody.test{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr)}
+@media (orientation:portrait),(max-width:760px){.quizBody.test{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}}
+.badge circle{fill:var(--card);stroke:var(--ink);stroke-width:.5}
+.badge text{fill:var(--ink);font-family:var(--f-ui);font-weight:900;text-anchor:middle;dominant-baseline:central}
+.badge.done circle{fill:var(--line);stroke:var(--sub)} .badge.done text{fill:var(--sub)}
+.badge.cur circle{fill:var(--target);stroke:var(--target-ink);stroke-width:.8} .badge.cur text{fill:#fff}
+.leader{stroke:var(--ink);stroke-width:.35;fill:none}
+.leader.done{stroke:var(--sub)} .leader.cur{stroke:var(--target-ink);stroke-width:.6}
+.anchorDot{fill:var(--ink)} .anchorDot.cur{fill:var(--target-ink)}
 .viewRect{fill:none;stroke:var(--ng);stroke-width:2}
 
 .answerPanel{display:flex;flex-direction:column;gap:12px;min-width:0;overflow-y:auto}
@@ -193,11 +202,13 @@ button.small{font-size:.85rem;padding:.4em .9em;border-radius:12px}
   <div class="col">
     <div class="opt"><label>はんい</label><div class="chips" id="optRange"></div></div>
     <div class="opt"><label>もんだいの数</label><div class="chips" id="optCount"></div></div>
+    <div class="opt"><label>やり方</label><div class="chips" id="optStyle"></div>
+      <p class="note" id="styleNote"></p></div>
     <div class="opt"><label>出し方</label><div class="chips" id="optMode"></div>
       <p class="note" id="modeNote"></p></div>
     <div class="opt" hidden><label>こたえあわせ</label><div class="chips" id="optGrade"></div>
       <p class="note" id="gradeNote"></p></div>
-    <p class="credit">地図データ：MapSVG（CC BY 4.0）／ 成績はこのiPadの中だけに保存されます</p>
+    <p class="credit">地図データ：MapSVG（CC BY 4.0）／ 成績はこのiPadの中だけに保存されます ／ <span id="ver"></span></p>
   </div>
 </div></section>
 
@@ -209,13 +220,13 @@ button.small{font-size:.85rem;padding:.4em .9em;border-radius:12px}
     <div class="bar"><i id="barFill"></i></div>
     <span id="quitArea"><button id="quitBtn">やめる</button></span>
   </div>
-  <div class="quizBody">
+  <div class="quizBody" id="quizBody">
     <div class="mapPanel" id="mapPanel">
       <svg class="main" id="mainMap" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="mini" id="miniBox" hidden><svg id="miniMap" viewBox="0 0 438 392"></svg></div>
     </div>
     <div class="answerPanel" id="answerPanel">
-      <p class="prompt">オレンジ色の都道府県の名前を漢字で書こう<small id="promptSub"></small></p>
+      <p class="prompt"><span id="promptMain">オレンジ色の都道府県の名前を漢字で書こう</span><small id="promptSub"></small></p>
       <div class="hintRow"><button id="hintBtn">ヒント（よみかた）</button><span class="kana" id="kana" hidden></span><span class="again" id="againTag" hidden>もう一回</span></div>
 
       <!-- 手書き（じぶんで○×） -->
@@ -331,6 +342,7 @@ const OKI_DX=10, OKI_DY=-411;   // 沖縄を左上の枠に移す
 const FOCUS_OVERRIDE={tokyo:[300,248,21,11],kagoshima:[116,337,34,33]};
 
 /* ---------- 保存 ---------- */
+const APP_VER=5;
 const BASEKEY="todofuken-kanji-v1", UKEY="todofuken-kanji-users";
 // ユーザーは3人。1人目は前からの成績をそのまま使う。3人目は親の動作確認用
 let USERS={cur:0,names:["ユーザー1","ユーザー2","おや（動作確認）"]};
@@ -344,7 +356,7 @@ function loadUser(i){
   DB={pref:{},hist:[],log:[],set:{range:"all",count:10,mode:"normal",grade:"self"}};
   try{const s=JSON.parse(localStorage.getItem(userKey(i))||"null"); if(s){DB={...DB,...s,set:{...DB.set,...(s.set||{})}}}}catch(e){}
   if(!Array.isArray(DB.log))DB.log=[];
-  DB.set.grade="self";   // 自動（スクリブル）は使わない
+  DB.set.grade="self"; if(!DB.set.style)DB.set.style="practice";   // 自動（スクリブル）は使わない
 }
 loadUser(USERS.cur);
 function save(){try{localStorage.setItem(userKey(USERS.cur),JSON.stringify(DB))}catch(e){}}
@@ -440,8 +452,66 @@ function highlight(id,vb){
   document.getElementById("miniBox").hidden=false;
 }
 
+/* ---------- テスト（全体地図に番号） ---------- */
+const LP={};
+function labelPoint(id){
+  if(LP[id])return LP[id];
+  const el=mainEls[id], dx=id==="okinawa"?OKI_DX:0, dy=id==="okinawa"?OKI_DY:0;
+  let [x,y,w,h]=BOX[id]; x-=dx; y-=dy;
+  const N=28, grid=[]; let r=[x+w/2,y+h/2], any=false;
+  try{const pt=document.getElementById("mainMap").createSVGPoint();
+    for(let i=0;i<N;i++){grid.push([]);for(let j=0;j<N;j++){pt.x=x+w*(i+.5)/N;pt.y=y+h*(j+.5)/N;const v=el.isPointInFill(pt);grid[i].push(v);any=any||v}}}catch(e){}
+  if(any){
+    // 形の外側から一番遠いマス（＝形の真ん中あたり）に番号を置く
+    const inG=(i,j)=>i>=0&&j>=0&&i<N&&j<N&&grid[i][j];
+    let best=-1;
+    for(let i=0;i<N;i++)for(let j=0;j<N;j++){if(!grid[i][j])continue;
+      let d=N;for(let k=1;k<N;k++){if(!inG(i+k,j)||!inG(i-k,j)||!inG(i,j+k)||!inG(i,j-k)){d=k;break}}
+      const c=Math.abs(i-N/2)+Math.abs(j-N/2);
+      if(d*100-c>best){best=d*100-c;r=[x+w*(i+.5)/N,y+h*(j+.5)/N]}}
+  }
+  return LP[id]=[r[0]+dx,r[1]+dy];
+}
+let badgeG=null;
+function testView(ids,rangeKey){
+  if(rangeKey==="all")return WHOLE.slice();
+  return pad(union(ids),.12,80);
+}
+function placeBadges(ids,vb){
+  const svg=document.getElementById("mainMap");
+  if(badgeG)badgeG.remove();
+  badgeG=document.createElementNS(NS,"g"); svg.appendChild(badgeG);
+  const R=Math.max(3.2,vb[2]*.017), fs=R*1.15;
+  const items=ids.map(id=>{const a=labelPoint(id);return{id,ax:a[0],ay:a[1],x:a[0],y:a[1]}});
+  // 重なった番号をおし広げる
+  for(let it=0;it<300;it++){
+    for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
+      const A=items[i],B=items[j];let dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy);const min=2*R+.6;
+      if(d<min){if(d<1e-3){dx=Math.random()-.5;dy=Math.random()-.5;d=Math.hypot(dx,dy)}const m=(min-d)/2;dx/=d;dy/=d;A.x-=dx*m;A.y-=dy*m;B.x+=dx*m;B.y+=dy*m}}
+    for(const A of items){A.x+=(A.ax-A.x)*.02;A.y+=(A.ay-A.y)*.02}
+  }
+  const els={};
+  for(const A of items){
+    const moved=Math.hypot(A.x-A.ax,A.y-A.ay)>R*.45;
+    let line=null,dot=null;
+    if(moved){line=document.createElementNS(NS,"line");Object.entries({x1:A.ax,y1:A.ay,x2:A.x,y2:A.y,class:"leader"}).forEach(([k,v])=>line.setAttribute(k,v));badgeG.appendChild(line);
+      dot=document.createElementNS(NS,"circle");Object.entries({cx:A.ax,cy:A.ay,r:R*.22,class:"anchorDot"}).forEach(([k,v])=>dot.setAttribute(k,v));badgeG.appendChild(dot)}
+    const g=document.createElementNS(NS,"g");g.setAttribute("class","badge");
+    g.innerHTML=`<circle cx="${A.x}" cy="${A.y}" r="${R}"></circle><text x="${A.x}" y="${A.y}" font-size="${fs*(Q.num[A.id]>9?.85:1)}">${Q.num[A.id]}</text>`;
+    badgeG.appendChild(g); els[A.id]={g,line,dot};
+  }
+  Q.badges=els;
+}
+function updateBadges(curId){
+  for(const id in Q.badges){const b=Q.badges[id], st=id===curId?"cur":(Q.done[id]?"done":"");
+    b.g.setAttribute("class","badge "+st); if(b.line)b.line.setAttribute("class","leader "+st); if(b.dot)b.dot.setAttribute("class","anchorDot "+st);
+    if(st==="cur"){b.g.parentNode.appendChild(b.g)}}
+}
+
 /* ---------- 画面切りかえ ---------- */
-function show(id){for(const s of document.querySelectorAll(".screen"))s.hidden=s.id!==id}
+function show(id){
+  if(id==="home"&&window.__updateReady){location.reload();return}
+  for(const s of document.querySelectorAll(".screen"))s.hidden=s.id!==id}
 
 /* ---------- ホーム ---------- */
 function chips(elId,items,key){
@@ -477,6 +547,11 @@ function renderHome(){
     `<div><b style="color:var(--ok)">${cnt.ok}</b><span>ばっちり</span></div><div><b style="color:var(--mid)">${cnt.mid}</b><span>もう少し</span></div><div><b style="color:var(--ng)">${cnt.ng}</b><span>にがて</span></div><div><b>${cnt.none}</b><span>まだ / 47</span></div>`;
   chips("optRange",RANGES.map(r=>[r.key,r.label]),"range");
   chips("optCount",[[10,"10もん"],[20,"20もん"],[0,"ぜんぶ"]],"count");
+  chips("optStyle",[["practice","れんしゅう（拡大）"],["test","テスト（全体地図）"]],"style");
+  document.getElementById("styleNote").textContent=DB.set.style==="test"
+    ?"地図に番号がならびます。①から順に、その番号の都道府県を書こう。学校のテストの練習に。"
+    :"出す県のまわりを大きく見せます。覚えるときに。";
+  document.getElementById("ver").textContent="ver "+APP_VER;
   chips("optMode",[["normal","ふつう"],["weak","にがてだけ"]],"mode");
   chips("optGrade",[["self","じぶんで○×（手書き）"],["auto","自動（スクリブル）"]],"grade");
   const weak=weakIds(inRange(DB.set.range));
@@ -508,8 +583,16 @@ let Q=null;
 function startQuiz(ids,rangeKey){
   document.getElementById("whoQuiz").textContent=USERS.names[USERS.cur];
   document.getElementById("whoQuiz").classList.toggle("parent",isParent());
-  Q={queue:ids.map(id=>({id,again:false})),i:0,total:ids.length,first:{},range:rangeKey||DB.set.range,startedRange:rangeKey?"まちがえた所":RANGES.find(r=>r.key===DB.set.range).label};
-  show("quiz"); measure(); curVB=WHOLE.slice(); nextQ();
+  const test=DB.set.style==="test";
+  if(test){const order=Object.fromEntries(P.map((p,i)=>[p.id,i]));ids=ids.slice().sort((a,b)=>order[a]-order[b])}   // 北から順に番号
+  Q={queue:ids.map(id=>({id,again:false})),i:0,total:ids.length,first:{},range:rangeKey||DB.set.range,startedRange:(rangeKey?"まちがえた所":RANGES.find(r=>r.key===DB.set.range).label)+(test?"・テスト":""),
+     test,num:Object.fromEntries(ids.map((id,i)=>[id,i+1])),done:{}};
+  document.getElementById("quizBody").classList.toggle("test",test);
+  show("quiz"); measure(); curVB=WHOLE.slice();
+  if(badgeG){badgeG.remove();badgeG=null}
+  if(test){Q.vb=testView(ids,Q.range);document.getElementById("mainMap").setAttribute("viewBox",Q.vb.join(" "));curVB=Q.vb.slice();
+    requestAnimationFrame(()=>{placeBadges(ids,Q.vb);nextQ()})}
+  else nextQ();
 }
 document.getElementById("startBtn").onclick=()=>{
   const ids=pickQuestions();
@@ -569,7 +652,14 @@ function nextQ(){
   document.getElementById("kana").hidden=true; document.getElementById("kana").textContent=p.kana;
   document.getElementById("hintBtn").hidden=false;
   document.getElementById("promptSub").textContent=p.suf?`「${p.suf}」は書かなくてOK。マス${p.name.length}こに書いてね`:`マス${p.name.length}こに書いてね`;
-  const vb=zoomFor(q.id,Q.range); setVB(vb); highlight(q.id,vb);
+  if(Q.test){
+    for(const k in mainEls)mainEls[k].classList.toggle("on",k===q.id);
+    ring.style.display="none"; document.getElementById("miniBox").hidden=true; updateBadges(q.id);
+    document.getElementById("promptMain").textContent=`${Q.num[q.id]}番の都道府県の名前を漢字で書こう`;
+  }else{
+    document.getElementById("promptMain").textContent="オレンジ色の都道府県の名前を漢字で書こう";
+    const vb=zoomFor(q.id,Q.range); setVB(vb); highlight(q.id,vb);
+  }
   resetQuit();
   const self=DB.set.grade==="self";
   document.getElementById("selfArea").hidden=!self; document.getElementById("autoArea").hidden=self;
@@ -601,6 +691,7 @@ function answer(ok){
   pushLog(DB,{t:Date.now(),id:q.id,ok,fix:null,chk:false,mode:self?"self":"auto",
     st:self?packStrokes():null, txt:self?null:norm(document.getElementById("autoInput").value)});
   if(!q.again)Q.first[q.id]=ok;
+  Q.done[q.id]=true;
   if(!ok&&!q.again)Q.queue.push({id:q.id,again:true});   // まちがえた県は最後にもう一回
   save(); Q.i++; nextQ();
 }

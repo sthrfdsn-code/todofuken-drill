@@ -29,6 +29,16 @@ const head=`<!doctype html>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 `;
-t=head+t+`\n<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}</script>\n</body>\n</html>\n`;
+t=head+t+`\n<script>
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});
+  // 新しい版が入ったら、ホーム画面にいるときに読み込み直す（問題の途中ではしない）
+  const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(!had)return; window.__updateReady=true;
+    if(!document.getElementById("home").hidden)location.reload();
+  });
+}
+</script>\n</body>\n</html>\n`;
 fs.writeFileSync(path.join(root,'index.html'),t);
 console.log('index.html',fs.statSync(path.join(root,'index.html')).size,'bytes');
