@@ -1,0 +1,551 @@
+<title>都道府県 漢字ドリル</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+/* Layout: 横向きiPad = 左に地図帳、右に漢字練習帳のマス。縦向き・スマホでは上下に積む */
+:root{
+  --paper:#f7f6f1; --ink:#2b2a33; --sub:#6d6b78; --line:#d9d4c7;
+  --sea:#d7e9f2; --land:#efe6cf; --border:#a39a85;
+  --target:#ff8a1f; --target-ink:#7a3a00;
+  --masu:#c9785a; --masu-soft:#e9b9a5;
+  --ok:#2f8f5b; --ok-bg:#dff1e6; --ng:#c8423b; --ng-bg:#f8e0de; --mid:#c98a12; --mid-bg:#fbefd2;
+  --card:#ffffff; --btn:#3b5bdb; --btn-ink:#ffffff;
+  --f-ui:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+  --f-kyokasho:"Klee One","UD Digi Kyokasho N-R","YuKyokasho","Hiragino Mincho ProN",serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#1d1f24; --ink:#eceae3; --sub:#a7a5b0; --line:#3a3c44;
+  --sea:#1f3440; --land:#4a4536; --border:#8c8471;
+  --target:#ff9d3d; --target-ink:#ffd9b0;
+  --masu:#d99377; --masu-soft:#6b4538;
+  --ok:#5cc58b; --ok-bg:#1e3a2a; --ng:#f07a72; --ng-bg:#43221f; --mid:#e7b14a; --mid-bg:#3e3218;
+  --card:#272a31; --btn:#6c8cff; --btn-ink:#10131a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#1d1f24; --ink:#eceae3; --sub:#a7a5b0; --line:#3a3c44;
+  --sea:#1f3440; --land:#4a4536; --border:#8c8471;
+  --target:#ff9d3d; --target-ink:#ffd9b0;
+  --masu:#d99377; --masu-soft:#6b4538;
+  --ok:#5cc58b; --ok-bg:#1e3a2a; --ng:#f07a72; --ng-bg:#43221f; --mid:#e7b14a; --mid-bg:#3e3218;
+  --card:#272a31; --btn:#6c8cff; --btn-ink:#10131a; color-scheme:dark}
+
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--f-ui);font-size:17px;line-height:1.6;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
+.screen{height:100%;display:flex;flex-direction:column;box-sizing:border-box;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+button{font-family:inherit;font-size:1rem;cursor:pointer;border:0;border-radius:14px;padding:.7em 1.1em;font-weight:700;color:var(--ink);background:var(--card);box-shadow:inset 0 0 0 2px var(--line)}
+button:focus-visible{outline:3px solid var(--btn);outline-offset:2px}
+button:active{transform:translateY(1px)}
+.primary{background:var(--btn);color:var(--btn-ink);box-shadow:none}
+.big{font-size:1.25rem;padding:.8em 1.6em;border-radius:18px}
+h1,h2{text-wrap:balance;margin:0;line-height:1.25}
+.scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0;flex:1}
+
+/* ---------- ホーム ---------- */
+#home .wrap{max-width:760px;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:22px;padding-block:12px 24px}
+.brand{display:flex;align-items:center;gap:16px}
+.brand svg{flex:none;width:64px;height:64px}
+.brand h1{font-size:2rem;font-weight:900;letter-spacing:.04em}
+.brand p{margin:0;color:var(--sub)}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.summary div{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 2px var(--line)}
+.summary b{display:block;font-size:1.6rem;font-variant-numeric:tabular-nums;line-height:1.2}
+.summary span{font-size:.85rem;color:var(--sub)}
+.opt{display:flex;flex-direction:column;gap:8px}
+.opt>label{font-weight:700;font-size:.95rem;color:var(--sub);letter-spacing:.05em}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{padding:.55em 1em;border-radius:999px}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--paper);box-shadow:none}
+.note{font-size:.85rem;color:var(--sub);margin:0}
+.homeActions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.credit{font-size:.75rem;color:var(--sub);margin-top:auto}
+
+/* ---------- 出題 ---------- */
+.topbar{display:flex;align-items:center;gap:12px;padding-bottom:10px}
+.topbar .prog{font-weight:900;font-size:1.2rem;font-variant-numeric:tabular-nums}
+.bar{flex:1;height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--btn);width:0;transition:width .3s}
+.quizBody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+@media (orientation:portrait),(max-width:760px){.quizBody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}}
+.mapPanel{position:relative;background:var(--sea);border-radius:20px;overflow:hidden;min-height:220px}
+.mapPanel>svg.main{position:absolute;inset:0;width:100%;height:100%}
+.mini{position:absolute;left:10px;top:10px;width:110px;background:color-mix(in srgb,var(--sea) 80%,transparent);border-radius:10px;box-shadow:inset 0 0 0 1.5px var(--border)}
+.mini svg{display:block;width:100%;height:auto}
+.pref{fill:var(--land);stroke:var(--border);stroke-width:.35;stroke-linejoin:round;transition:fill .25s}
+.pref.on{fill:var(--target);stroke:var(--target-ink);stroke-width:.6}
+.pref.dim{fill:color-mix(in srgb,var(--land) 70%,var(--sea))}
+.okiFrame{fill:none;stroke:var(--border);stroke-width:.6;stroke-dasharray:2 1.5}
+.ring{fill:none;stroke:var(--target);stroke-width:1.4;animation:pulse 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{0%,100%{opacity:.9;transform:scale(1)}50%{opacity:.25;transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){.ring{animation:none}}
+.viewRect{fill:none;stroke:var(--ng);stroke-width:2}
+
+.answerPanel{display:flex;flex-direction:column;gap:12px;min-width:0;overflow-y:auto}
+.prompt{font-size:1.15rem;font-weight:700;margin:0}
+.prompt small{display:block;font-weight:500;color:var(--sub);font-size:.85rem}
+.hintRow{display:flex;align-items:center;gap:10px;min-height:2.6em}
+.kana{font-size:1.3rem;font-weight:700;letter-spacing:.15em;color:var(--target-ink);background:color-mix(in srgb,var(--target) 18%,transparent);padding:.1em .6em;border-radius:10px}
+.again{font-size:.8rem;font-weight:700;background:var(--mid-bg);color:var(--mid);padding:.15em .6em;border-radius:99px}
+
+.masuWrap{position:relative;align-self:center;display:flex;flex-direction:column;gap:6px}
+.rowLabel{font-size:.8rem;color:var(--sub);font-weight:700}
+.masuRow{display:flex}
+.masu{box-sizing:border-box;width:var(--m);height:var(--m);border:2.5px solid var(--masu);margin-left:-2.5px;position:relative;background:var(--card);
+  background-image:linear-gradient(to right,transparent calc(50% - .75px),var(--masu-soft) calc(50% - .75px),var(--masu-soft) calc(50% + .75px),transparent calc(50% + .75px)),
+  linear-gradient(to bottom,transparent calc(50% - .75px),var(--masu-soft) calc(50% - .75px),var(--masu-soft) calc(50% + .75px),transparent calc(50% + .75px));
+  background-size:100% 100%}
+.masu:first-child{margin-left:0}
+.masu.suffix{background:transparent;border-color:transparent;display:grid;place-items:center;font-size:calc(var(--m)*.62);color:var(--sub);font-family:var(--f-kyokasho)}
+.masu.model{display:grid;place-items:center;font-family:var(--f-kyokasho);font-weight:600;font-size:calc(var(--m)*.72);line-height:1;color:var(--ink)}
+.writeRow{position:relative}
+.writeRow canvas{position:absolute;left:0;top:0;touch-action:none;cursor:crosshair}
+.tools{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.judge{display:flex;gap:12px;justify-content:center}
+.judge button{font-size:1.3rem;min-width:7.5em;padding:.7em 1em}
+.judge .o{background:var(--ok-bg);color:var(--ok);box-shadow:inset 0 0 0 2.5px var(--ok)}
+.judge .x{background:var(--ng-bg);color:var(--ng);box-shadow:inset 0 0 0 2.5px var(--ng)}
+.ask{text-align:center;font-weight:700;margin:0}
+.scribble input{width:100%;box-sizing:border-box;font-family:var(--f-kyokasho);font-size:2.6rem;padding:.25em .4em;border-radius:14px;border:2.5px solid var(--masu);background:var(--card);color:var(--ink);text-align:center}
+.verdict{text-align:center;font-size:1.3rem;font-weight:900;padding:.4em;border-radius:14px}
+.verdict.ok{background:var(--ok-bg);color:var(--ok)} .verdict.ng{background:var(--ng-bg);color:var(--ng)}
+.verdict .ans{display:block;font-family:var(--f-kyokasho);font-size:2.2rem;color:var(--ink)}
+.quitConfirm{display:flex;gap:8px;align-items:center;font-size:.9rem}
+
+/* ---------- 結果・成績 ---------- */
+.center{max-width:760px;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:18px;padding-block:16px 24px}
+.score{font-size:3.4rem;font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
+.score small{font-size:1.2rem;color:var(--sub)}
+.missList{display:flex;flex-wrap:wrap;gap:10px}
+.missList div{background:var(--ng-bg);border-radius:12px;padding:.3em .8em;display:flex;flex-direction:column;align-items:center}
+.missList b{font-family:var(--f-kyokasho);font-size:1.7rem;line-height:1.2}
+.missList span{font-size:.75rem;color:var(--sub)}
+.statsMap{background:var(--sea);border-radius:20px;aspect-ratio:438/392;max-width:100%}
+.statsMap svg{width:100%;height:100%;display:block}
+.pref.s-ok{fill:var(--ok)} .pref.s-mid{fill:var(--mid)} .pref.s-ng{fill:var(--ng)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.9rem}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px;box-shadow:inset 0 0 0 1px var(--border)}
+.tableWrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;padding:.35em .5em;border-bottom:1px solid var(--line)}
+td.n{font-variant-numeric:tabular-nums;text-align:right}
+th.n{text-align:right}
+.region{background:var(--paper);font-weight:900;color:var(--sub);font-size:.85rem}
+.chip{font-size:.8rem;font-weight:700;padding:.1em .6em;border-radius:99px;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.mid{background:var(--mid-bg);color:var(--mid)} .chip.ng{background:var(--ng-bg);color:var(--ng)} .chip.none{background:var(--line);color:var(--sub)}
+.hist{display:flex;flex-direction:column;gap:6px}
+.hist div{display:flex;justify-content:space-between;gap:12px;background:var(--card);border-radius:10px;padding:.4em .8em;box-shadow:inset 0 0 0 1.5px var(--line);font-variant-numeric:tabular-nums}
+.danger{color:var(--ng)}
+</style>
+
+<!-- ============ ホーム ============ -->
+<section id="home" class="screen"><div class="scroll"><div class="wrap">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="var(--sea)"/><rect x="12" y="12" width="40" height="40" fill="var(--card)" stroke="var(--masu)" stroke-width="2.5"/><path d="M32 12v40M12 32h40" stroke="var(--masu-soft)" stroke-width="1.5"/><text x="32" y="45" text-anchor="middle" font-size="34" font-family="Klee One,serif" font-weight="600" fill="var(--ink)">県</text></svg>
+    <div><h1>都道府県 漢字ドリル</h1><p>光った場所の名前を、ペンで漢字で書こう</p></div>
+  </div>
+  <div class="summary" id="summary"></div>
+  <div class="opt"><label>はんい</label><div class="chips" id="optRange"></div></div>
+  <div class="opt"><label>もんだいの数</label><div class="chips" id="optCount"></div></div>
+  <div class="opt"><label>出し方</label><div class="chips" id="optMode"></div>
+    <p class="note" id="modeNote"></p></div>
+  <div class="opt"><label>こたえあわせ</label><div class="chips" id="optGrade"></div>
+    <p class="note" id="gradeNote"></p></div>
+  <div class="homeActions">
+    <button class="primary big" id="startBtn">はじめる</button>
+    <button id="statsBtn">せいせきを見る</button>
+  </div>
+  <p class="note" id="homeMsg" role="status"></p>
+  <p class="credit">地図データ：MapSVG（CC BY 4.0）／ 成績はこのiPadの中だけに保存されます</p>
+</div></div></section>
+
+<!-- ============ 出題 ============ -->
+<section id="quiz" class="screen" hidden>
+  <div class="topbar">
+    <span class="prog" id="prog">1 / 10</span>
+    <div class="bar"><i id="barFill"></i></div>
+    <span id="quitArea"><button id="quitBtn">やめる</button></span>
+  </div>
+  <div class="quizBody">
+    <div class="mapPanel" id="mapPanel">
+      <svg class="main" id="mainMap" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="mini" id="miniBox" hidden><svg id="miniMap" viewBox="0 0 438 392"></svg></div>
+    </div>
+    <div class="answerPanel" id="answerPanel">
+      <p class="prompt">オレンジ色の都道府県の名前を漢字で書こう<small id="promptSub"></small></p>
+      <div class="hintRow"><button id="hintBtn">ヒント（よみかた）</button><span class="kana" id="kana" hidden></span><span class="again" id="againTag" hidden>もう一回</span></div>
+
+      <!-- 手書き（じぶんで○×） -->
+      <div id="selfArea">
+        <div class="masuWrap" id="masuWrap">
+          <span class="rowLabel">きみの字</span>
+          <div class="masuRow writeRow" id="writeRow"></div>
+          <span class="rowLabel" id="modelLabel" hidden>おてほん</span>
+          <div class="masuRow" id="modelRow" hidden></div>
+        </div>
+        <div style="height:12px"></div>
+        <div class="tools" id="drawTools">
+          <button id="undoBtn">1画もどす</button>
+          <button id="clearBtn">ぜんぶけす</button>
+          <button class="primary" id="checkBtn">こたえあわせ</button>
+        </div>
+        <div id="judgeArea" hidden>
+          <p class="ask">おてほんと同じに書けたかな？とめ・はね・はらいも見てね</p>
+          <div style="height:8px"></div>
+          <div class="judge"><button class="o" id="okBtn">○ できた</button><button class="x" id="ngBtn">× まちがえた</button></div>
+        </div>
+      </div>
+
+      <!-- スクリブル（自動） -->
+      <div id="autoArea" class="scribble" hidden>
+        <input id="autoInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ここにペンで書く" aria-label="こたえ">
+        <div style="height:10px"></div>
+        <div class="tools" id="autoTools"><button id="autoClear">けす</button><button class="primary" id="autoCheck">こたえあわせ</button></div>
+        <div id="autoResult" hidden>
+          <div class="verdict" id="verdict"></div>
+          <div style="height:10px"></div>
+          <div class="tools"><button class="primary big" id="nextBtn">つぎへ</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 結果 ============ -->
+<section id="result" class="screen" hidden><div class="scroll"><div class="center">
+  <h2>けっか</h2>
+  <div class="score" id="scoreTxt"></div>
+  <p id="scoreMsg" style="margin:0;font-weight:700"></p>
+  <div id="missBlock"><h2 style="font-size:1.1rem;margin-bottom:8px">まちがえた都道府県</h2><div class="missList" id="missList"></div></div>
+  <div class="homeActions">
+    <button class="primary big" id="retryMissBtn">まちがえた所をもう一度</button>
+    <button id="toHomeBtn">ホームへ</button>
+  </div>
+</div></div></section>
+
+<!-- ============ 成績 ============ -->
+<section id="stats" class="screen" hidden><div class="scroll"><div class="center">
+  <div class="homeActions" style="justify-content:space-between"><h2>せいせき</h2><button id="statsBack">ホームへ</button></div>
+  <div class="legend">
+    <span><i style="background:var(--ok)"></i>ばっちり（2回続けて正解）</span>
+    <span><i style="background:var(--mid)"></i>もう少し</span>
+    <span><i style="background:var(--ng)"></i>にがて</span>
+    <span><i style="background:var(--land)"></i>まだ</span>
+  </div>
+  <div class="statsMap"><svg id="statsMap" viewBox="0 0 438 392" preserveAspectRatio="xMidYMid meet"></svg></div>
+  <h2 style="font-size:1.1rem">最近のテスト</h2>
+  <div class="hist" id="hist"></div>
+  <h2 style="font-size:1.1rem">都道府県ごと</h2>
+  <div class="tableWrap"><table><thead><tr><th>都道府県</th><th class="n">○</th><th class="n">×</th><th>じょうたい</th></tr></thead><tbody id="statTable"></tbody></table></div>
+  <div class="homeActions" id="resetArea"><button class="danger" id="resetBtn">成績をぜんぶけす</button></div>
+</div></div></section>
+
+<script>
+const MAP = __MAP__;
+
+/* ---------- 都道府県データ ---------- */
+const P = [
+ ["hokkaido","北海道","","ほっかいどう","北海道"],
+ ["aomori","青森","県","あおもり","東北"],["iwate","岩手","県","いわて","東北"],["miyagi","宮城","県","みやぎ","東北"],
+ ["akita","秋田","県","あきた","東北"],["yamagata","山形","県","やまがた","東北"],["fukushima","福島","県","ふくしま","東北"],
+ ["ibaraki","茨城","県","いばらき","関東"],["tochigi","栃木","県","とちぎ","関東"],["gunma","群馬","県","ぐんま","関東"],
+ ["saitama","埼玉","県","さいたま","関東"],["chiba","千葉","県","ちば","関東"],["tokyo","東京","都","とうきょう","関東"],["kanagawa","神奈川","県","かながわ","関東"],
+ ["niigata","新潟","県","にいがた","中部"],["toyama","富山","県","とやま","中部"],["ishikawa","石川","県","いしかわ","中部"],["fukui","福井","県","ふくい","中部"],
+ ["yamanashi","山梨","県","やまなし","中部"],["nagano","長野","県","ながの","中部"],["gifu","岐阜","県","ぎふ","中部"],["shizuoka","静岡","県","しずおか","中部"],["aichi","愛知","県","あいち","中部"],
+ ["mie","三重","県","みえ","近畿"],["shiga","滋賀","県","しが","近畿"],["kyoto","京都","府","きょうと","近畿"],["osaka","大阪","府","おおさか","近畿"],
+ ["hyogo","兵庫","県","ひょうご","近畿"],["nara","奈良","県","なら","近畿"],["wakayama","和歌山","県","わかやま","近畿"],
+ ["tottori","鳥取","県","とっとり","中国"],["shimane","島根","県","しまね","中国"],["okayama","岡山","県","おかやま","中国"],["hiroshima","広島","県","ひろしま","中国"],["yamaguchi","山口","県","やまぐち","中国"],
+ ["tokushima","徳島","県","とくしま","四国"],["kagawa","香川","県","かがわ","四国"],["ehime","愛媛","県","えひめ","四国"],["kochi","高知","県","こうち","四国"],
+ ["fukuoka","福岡","県","ふくおか","九州"],["saga","佐賀","県","さが","九州"],["nagasaki","長崎","県","ながさき","九州"],["kumamoto","熊本","県","くまもと","九州"],
+ ["oita","大分","県","おおいた","九州"],["miyazaki","宮崎","県","みやざき","九州"],["kagoshima","鹿児島","県","かごしま","九州"],["okinawa","沖縄","県","おきなわ","九州"]
+].map(([id,name,suf,kana,reg])=>({id,name,suf,kana,reg}));
+const BY = Object.fromEntries(P.map(p=>[p.id,p]));
+const RANGES = [
+ {key:"all",label:"全国",regs:null},
+ {key:"n",label:"北海道・東北",regs:["北海道","東北"]},
+ {key:"kanto",label:"関東",regs:["関東"]},
+ {key:"chubu",label:"中部",regs:["中部"]},
+ {key:"kinki",label:"近畿",regs:["近畿"]},
+ {key:"cs",label:"中国・四国",regs:["中国","四国"]},
+ {key:"ky",label:"九州・沖縄",regs:["九州"]},
+];
+const REG_ORDER=["北海道","東北","関東","中部","近畿","中国","四国","九州"];
+const OKI_DX=10, OKI_DY=-411;   // 沖縄を左上の枠に移す
+// 島をのぞいた「本体」の範囲（ズーム用）
+const FOCUS_OVERRIDE={tokyo:[300,248,21,11],kagoshima:[116,337,34,33]};
+
+/* ---------- 保存 ---------- */
+const KEY="todofuken-kanji-v1";
+let DB={pref:{},hist:[],set:{range:"all",count:10,mode:"normal",grade:"self"}};
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null"); if(s){DB={...DB,...s,set:{...DB.set,...(s.set||{})}}}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}
+function rec(id){return DB.pref[id]||(DB.pref[id]={c:0,w:0,s:0})}
+function status(id){const r=DB.pref[id]; if(!r||(r.c+r.w)===0)return"none"; if(r.s>=2)return"ok"; if(r.s===1)return"mid"; return"ng"}
+const STATUS_LABEL={ok:"ばっちり",mid:"もう少し",ng:"にがて",none:"まだ"};
+
+/* ---------- 地図 ---------- */
+const NS="http://www.w3.org/2000/svg";
+function buildMap(svg,{frame=true}={}){
+  svg.innerHTML="";
+  const g=document.createElementNS(NS,"g");
+  const els={};
+  for(const loc of MAP.locations){
+    const p=document.createElementNS(NS,"path");
+    p.setAttribute("d",loc.path); p.setAttribute("class","pref"); p.dataset.id=loc.id;
+    if(loc.id==="okinawa")p.setAttribute("transform",`translate(${OKI_DX} ${OKI_DY})`);
+    g.appendChild(p); els[loc.id]=p;
+  }
+  if(frame){const r=document.createElementNS(NS,"rect");Object.entries({x:5,y:5,width:137,height:104,rx:3,class:"okiFrame"}).forEach(([k,v])=>r.setAttribute(k,v));svg.appendChild(r)}
+  svg.appendChild(g);
+  return els;
+}
+const mainEls=buildMap(document.getElementById("mainMap"));
+const miniEls=buildMap(document.getElementById("miniMap"));
+const ring=document.createElementNS(NS,"circle"); ring.setAttribute("class","ring");
+document.getElementById("mainMap").appendChild(ring);
+const viewRect=document.createElementNS(NS,"rect"); viewRect.setAttribute("class","viewRect"); viewRect.setAttribute("rx","4");
+document.getElementById("miniMap").appendChild(viewRect);
+
+let BOX={};
+function measure(){
+  for(const id in mainEls){
+    if(FOCUS_OVERRIDE[id]){BOX[id]=FOCUS_OVERRIDE[id];continue}
+    const b=mainEls[id].getBBox();
+    BOX[id]= id==="okinawa"?[b.x+OKI_DX,b.y+OKI_DY,b.width,b.height]:[b.x,b.y,b.width,b.height];
+  }
+}
+function union(ids){let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;for(const id of ids){const[x,y,w,h]=BOX[id];x1=Math.min(x1,x);y1=Math.min(y1,y);x2=Math.max(x2,x+w);y2=Math.max(y2,y+h)}return[x1,y1,x2-x1,y2-y1]}
+function pad([x,y,w,h],f,min){const cx=x+w/2,cy=y+h/2;w=Math.max(w*(1+f),min);h=Math.max(h*(1+f),min);return[cx-w/2,cy-h/2,w,h]}
+const WHOLE=[0,0,438,392];
+let curVB=WHOLE.slice(),anim=0;
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function setVB(to){
+  const svg=document.getElementById("mainMap");
+  cancelAnimationFrame(anim);
+  const from=curVB.slice(), t0=performance.now(), dur=reduce?0:450;
+  const step=t=>{const k=dur?Math.min(1,(t-t0)/dur):1, e=1-Math.pow(1-k,3);
+    curVB=from.map((v,i)=>v+(to[i]-v)*e); svg.setAttribute("viewBox",curVB.join(" "));
+    if(k<1)anim=requestAnimationFrame(step)};
+  anim=requestAnimationFrame(step);
+}
+function zoomFor(id,rangeKey){
+  const p=BY[id];
+  if(id==="okinawa")return pad(BOX.okinawa,.5,70);
+  let ids;
+  if(rangeKey==="all"){ids=P.filter(q=>q.reg===p.reg&&q.id!=="okinawa").map(q=>q.id);}
+  else{const r=RANGES.find(r=>r.key===rangeKey);ids=P.filter(q=>r.regs.includes(q.reg)&&q.id!=="okinawa").map(q=>q.id)}
+  if(p.reg==="北海道")ids=["hokkaido","aomori"];
+  return pad(union(ids),.25,80);
+}
+function highlight(id,vb){
+  for(const k in mainEls){mainEls[k].classList.toggle("on",k===id); miniEls[k].classList.toggle("on",k===id)}
+  const g=mainEls[id]; g.parentNode.appendChild(g); // 前面へ
+  const[x,y,w,h]=BOX[id]; const small=Math.max(w,h)<vb[2]*.14; const r=Math.max(w,h)/2+Math.max(3,vb[2]*.025);
+  ring.style.display=small?"":"none";
+  ring.setAttribute("cx",x+w/2);ring.setAttribute("cy",y+h/2);ring.setAttribute("r",r);
+  ring.parentNode.appendChild(ring);
+  viewRect.setAttribute("x",vb[0]);viewRect.setAttribute("y",vb[1]);viewRect.setAttribute("width",vb[2]);viewRect.setAttribute("height",vb[3]);
+  document.getElementById("miniBox").hidden=false;
+}
+
+/* ---------- 画面切りかえ ---------- */
+function show(id){for(const s of document.querySelectorAll(".screen"))s.hidden=s.id!==id}
+
+/* ---------- ホーム ---------- */
+function chips(elId,items,key){
+  const el=document.getElementById(elId); el.innerHTML="";
+  for(const[v,label]of items){const b=document.createElement("button");b.textContent=label;b.setAttribute("aria-pressed",String(DB.set[key]===v));
+    b.onclick=()=>{DB.set[key]=v;save();renderHome()};el.appendChild(b)}
+}
+function inRange(key){const r=RANGES.find(r=>r.key===key);return P.filter(p=>!r.regs||r.regs.includes(p.reg))}
+function weakIds(list){return list.filter(p=>{const s=status(p.id);return s==="ng"||s==="mid"}).map(p=>p.id)}
+function renderHome(){
+  const cnt={ok:0,mid:0,ng:0,none:0}; P.forEach(p=>cnt[status(p.id)]++);
+  document.getElementById("summary").innerHTML=
+    `<div><b style="color:var(--ok)">${cnt.ok}</b><span>ばっちり</span></div><div><b style="color:var(--mid)">${cnt.mid}</b><span>もう少し</span></div><div><b style="color:var(--ng)">${cnt.ng}</b><span>にがて</span></div><div><b>${cnt.none}</b><span>まだ / 47</span></div>`;
+  chips("optRange",RANGES.map(r=>[r.key,r.label]),"range");
+  chips("optCount",[[10,"10もん"],[20,"20もん"],[0,"ぜんぶ"]],"count");
+  chips("optMode",[["normal","ふつう"],["weak","にがてだけ"]],"mode");
+  chips("optGrade",[["self","じぶんで○×（手書き）"],["auto","自動（スクリブル）"]],"grade");
+  const weak=weakIds(inRange(DB.set.range));
+  document.getElementById("modeNote").textContent= DB.set.mode==="normal"
+    ? "まちがえたことのある県ほど、よく出ます。"
+    : (weak.length?`このはんいの「にがて」「もう少し」の ${weak.length} こだけを出します。`:"このはんいに、にがてな県はまだありません。");
+  document.getElementById("gradeNote").textContent= DB.set.grade==="self"
+    ? "マスにペンで書いて、おてほんと見くらべて○か×をつけます。"
+    : "iPadの手書き入力（スクリブル）で文字にして、自動で○×します。設定 →「Apple Pencil」→「スクリブル」をオンにして、日本語キーボードを入れておいてください。";
+  document.getElementById("homeMsg").textContent="";
+}
+
+/* ---------- 出題の組み立て ---------- */
+function pickQuestions(){
+  const list=inRange(DB.set.range);
+  let pool;
+  if(DB.set.mode==="weak"){pool=weakIds(list); if(!pool.length)return null}
+  else pool=list.map(p=>p.id);
+  const n=DB.set.count?Math.min(DB.set.count,pool.length):pool.length;
+  const wt=id=>({ng:5,mid:3,none:2,ok:1})[status(id)];
+  const bag=pool.map(id=>({id,k:Math.pow(Math.random(),1/wt(id))}));  // 重みつき抽選
+  bag.sort((a,b)=>b.k-a.k);
+  return bag.slice(0,n).map(b=>b.id);
+}
+let Q=null;
+function startQuiz(ids,rangeKey){
+  Q={queue:ids.map(id=>({id,again:false})),i:0,total:ids.length,first:{},range:rangeKey||DB.set.range,startedRange:rangeKey?"まちがえた所":RANGES.find(r=>r.key===DB.set.range).label};
+  show("quiz"); measure(); curVB=WHOLE.slice(); nextQ();
+}
+document.getElementById("startBtn").onclick=()=>{
+  const ids=pickQuestions();
+  if(!ids){document.getElementById("homeMsg").textContent="にがてな県がないので、「ふつう」で練習しよう。";return}
+  startQuiz(ids);
+};
+
+/* ---------- 手書きマス ---------- */
+const canvas=document.createElement("canvas"); const ctx=canvas.getContext("2d");
+let strokes=[],cur=null,penSeen=false,locked=false,M=100;
+function layoutMasu(p){
+  const panel=document.getElementById("answerPanel");
+  const n=p.name.length+(p.suf?1:0);
+  M=Math.floor(Math.min(150,(panel.clientWidth-8)/n, Math.max(70,(panel.clientHeight-260)/2)));
+  const wrap=document.getElementById("masuWrap"); wrap.style.setProperty("--m",M+"px");
+  const wr=document.getElementById("writeRow"), mr=document.getElementById("modelRow");
+  wr.innerHTML="";mr.innerHTML="";
+  for(const ch of p.name){wr.insertAdjacentHTML("beforeend",`<div class="masu"></div>`);mr.insertAdjacentHTML("beforeend",`<div class="masu model">${ch}</div>`)}
+  if(p.suf){wr.insertAdjacentHTML("beforeend",`<div class="masu suffix">${p.suf}</div>`);mr.insertAdjacentHTML("beforeend",`<div class="masu suffix">${p.suf}</div>`)}
+  const w=p.name.length*M-(p.name.length-1)*2.5, h=M, dpr=window.devicePixelRatio||1;
+  canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+"px";canvas.style.height=h+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  wr.appendChild(canvas); redraw();
+}
+function redraw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.lineCap="round";ctx.lineJoin="round";ctx.strokeStyle=getComputedStyle(document.body).getPropertyValue("--ink").trim()||"#222";
+  const base=Math.max(3,M*.055);
+  for(const s of strokes.concat(cur?[cur]:[])){
+    for(let i=1;i<s.length;i++){const a=s[i-1],b=s[i];ctx.lineWidth=base*(.55+b.p*.9);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+    if(s.length===1){ctx.beginPath();ctx.arc(s[0].x,s[0].y,base*.5,0,7);ctx.fillStyle=ctx.strokeStyle;ctx.fill()}
+  }
+}
+function pt(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,p:e.pressure&&e.pointerType!=="mouse"?e.pressure:.5}}
+canvas.addEventListener("pointerdown",e=>{
+  if(locked)return;
+  if(e.pointerType==="pen")penSeen=true;
+  if(penSeen&&e.pointerType==="touch")return;   // ペンを使ったら手のひらは無視
+  e.preventDefault();canvas.setPointerCapture(e.pointerId);cur=[pt(e)];redraw();
+});
+canvas.addEventListener("pointermove",e=>{if(!cur)return;e.preventDefault();
+  const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of evs)cur.push(pt(ev));redraw()});
+const endStroke=()=>{if(cur){strokes.push(cur);cur=null;redraw()}};
+canvas.addEventListener("pointerup",endStroke);canvas.addEventListener("pointercancel",endStroke);
+document.getElementById("undoBtn").onclick=()=>{strokes.pop();redraw()};
+document.getElementById("clearBtn").onclick=()=>{strokes=[];redraw()};
+document.addEventListener("touchmove",e=>{if(!document.getElementById("quiz").hidden&&e.target===canvas)e.preventDefault()},{passive:false});
+
+/* ---------- 1問ずつ ---------- */
+function curQ(){return Q.queue[Q.i]}
+function nextQ(){
+  if(Q.i>=Q.queue.length)return finish();
+  const q=curQ(), p=BY[q.id];
+  document.getElementById("prog").textContent=`${Math.min(Q.i+1,Q.total)} / ${Q.total}`;
+  document.getElementById("barFill").style.width=(Math.min(Q.i,Q.total)/Q.total*100)+"%";
+  document.getElementById("againTag").hidden=!q.again;
+  document.getElementById("kana").hidden=true; document.getElementById("kana").textContent=p.kana;
+  document.getElementById("hintBtn").hidden=false;
+  document.getElementById("promptSub").textContent=p.suf?`「${p.suf}」は書かなくてOK。マス${p.name.length}こに書いてね`:`マス${p.name.length}こに書いてね`;
+  const vb=zoomFor(q.id,Q.range); setVB(vb); highlight(q.id,vb);
+  resetQuit();
+  const self=DB.set.grade==="self";
+  document.getElementById("selfArea").hidden=!self; document.getElementById("autoArea").hidden=self;
+  if(self){
+    strokes=[];cur=null;locked=false;
+    document.getElementById("modelRow").hidden=true;document.getElementById("modelLabel").hidden=true;
+    document.getElementById("drawTools").hidden=false;document.getElementById("judgeArea").hidden=true;
+    requestAnimationFrame(()=>layoutMasu(p));
+  }else{
+    const inp=document.getElementById("autoInput"); inp.value=""; inp.disabled=false;
+    document.getElementById("autoTools").hidden=false;document.getElementById("autoResult").hidden=true;
+  }
+}
+document.getElementById("hintBtn").onclick=()=>{document.getElementById("kana").hidden=false;document.getElementById("hintBtn").hidden=true};
+document.getElementById("checkBtn").onclick=()=>{
+  locked=true;
+  document.getElementById("modelRow").hidden=false;document.getElementById("modelLabel").hidden=false;
+  document.getElementById("drawTools").hidden=true;document.getElementById("judgeArea").hidden=false;
+  document.getElementById("kana").hidden=false;document.getElementById("hintBtn").hidden=true;
+};
+function answer(ok){
+  const q=curQ(), r=rec(q.id);
+  if(ok){r.c++;r.s++}else{r.w++;r.s=0}
+  r.t=Date.now();
+  if(!q.again)Q.first[q.id]=ok;
+  if(!ok&&!q.again)Q.queue.push({id:q.id,again:true});   // まちがえた県は最後にもう一回
+  save(); Q.i++; nextQ();
+}
+document.getElementById("okBtn").onclick=()=>answer(true);
+document.getElementById("ngBtn").onclick=()=>answer(false);
+
+/* 自動（スクリブル） */
+function norm(s){return s.replace(/[\s　]/g,"")}
+let autoOk=false;
+function autoCheck(){
+  const p=BY[curQ().id], v=norm(document.getElementById("autoInput").value);
+  if(!v)return;
+  autoOk = v===p.name || v===p.name+p.suf;
+  const el=document.getElementById("verdict");
+  el.className="verdict "+(autoOk?"ok":"ng");
+  el.innerHTML=(autoOk?"○ せいかい！":"× ざんねん")+`<span class="ans">${p.name}${p.suf}</span>`;
+  document.getElementById("autoInput").disabled=true;
+  document.getElementById("autoTools").hidden=true;document.getElementById("autoResult").hidden=false;
+  document.getElementById("kana").hidden=false;document.getElementById("hintBtn").hidden=true;
+}
+document.getElementById("autoCheck").onclick=autoCheck;
+document.getElementById("autoInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();autoCheck()}});
+document.getElementById("autoClear").onclick=()=>{const i=document.getElementById("autoInput");i.value="";i.focus()};
+document.getElementById("nextBtn").onclick=()=>answer(autoOk);
+
+/* やめる（2回押し） */
+function resetQuit(){document.getElementById("quitArea").innerHTML=`<button id="quitBtn">やめる</button>`;document.getElementById("quitBtn").onclick=askQuit}
+function askQuit(){document.getElementById("quitArea").innerHTML=`<span class="quitConfirm">やめる？<button id="qYes">やめる</button><button id="qNo" class="primary">つづける</button></span>`;
+  document.getElementById("qYes").onclick=()=>{renderHome();show("home")};document.getElementById("qNo").onclick=resetQuit}
+
+/* ---------- 結果 ---------- */
+let lastMiss=[];
+function finish(){
+  const ids=Object.keys(Q.first), ok=ids.filter(id=>Q.first[id]).length;
+  lastMiss=ids.filter(id=>!Q.first[id]);
+  DB.hist.unshift({t:Date.now(),label:Q.startedRange,n:ids.length,ok}); DB.hist=DB.hist.slice(0,30); save();
+  document.getElementById("scoreTxt").innerHTML=`${ok}<small> / ${ids.length} もん正解</small>`;
+  const rate=ids.length?ok/ids.length:0;
+  document.getElementById("scoreMsg").textContent= rate===1?"ぜんぶ正解！すごい！":rate>=.8?"よくできました。あと少し！":"まちがえた所を、もう一度やってみよう。";
+  document.getElementById("missBlock").hidden=!lastMiss.length;
+  document.getElementById("retryMissBtn").hidden=!lastMiss.length;
+  document.getElementById("missList").innerHTML=lastMiss.map(id=>`<div><b>${BY[id].name}${BY[id].suf}</b><span>${BY[id].kana}</span></div>`).join("");
+  show("result");
+}
+document.getElementById("retryMissBtn").onclick=()=>startQuiz(lastMiss.slice().sort(()=>Math.random()-.5),"all");
+document.getElementById("toHomeBtn").onclick=()=>{renderHome();show("home")};
+
+/* ---------- 成績 ---------- */
+const statsEls=buildMap(document.getElementById("statsMap"));
+function renderStats(){
+  for(const id in statsEls){statsEls[id].setAttribute("class","pref "+({ok:"s-ok",mid:"s-mid",ng:"s-ng",none:""})[status(id)])}
+  const fmt=t=>{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`};
+  document.getElementById("hist").innerHTML=DB.hist.length?DB.hist.slice(0,10).map(h=>`<div><span>${fmt(h.t)}　${h.label}</span><b>${h.ok} / ${h.n}</b></div>`).join(""):`<p class="note">まだテストをしていません。ホームの「はじめる」からやってみよう。</p>`;
+  let rows="";
+  for(const reg of REG_ORDER){rows+=`<tr><td class="region" colspan="4">${reg}</td></tr>`;
+    for(const p of P.filter(p=>p.reg===reg)){const r=DB.pref[p.id]||{c:0,w:0},s=status(p.id);
+      rows+=`<tr><td>${p.name}${p.suf}</td><td class="n">${r.c}</td><td class="n">${r.w}</td><td><span class="chip ${s}">${STATUS_LABEL[s]}</span></td></tr>`}}
+  document.getElementById("statTable").innerHTML=rows;
+  resetResetBtn();
+}
+function resetResetBtn(){document.getElementById("resetArea").innerHTML=`<button class="danger" id="resetBtn">成績をぜんぶけす</button>`;
+  document.getElementById("resetBtn").onclick=()=>{document.getElementById("resetArea").innerHTML=`<span>本当にけしますか？もとにもどせません。</span><button class="danger" id="rYes">けす</button><button id="rNo">やめる</button>`;
+    document.getElementById("rYes").onclick=()=>{DB.pref={};DB.hist=[];save();renderStats()};document.getElementById("rNo").onclick=resetResetBtn}}
+document.getElementById("statsBtn").onclick=()=>{renderStats();show("stats")};
+document.getElementById("statsBack").onclick=()=>{renderHome();show("home")};
+
+window.addEventListener("resize",()=>{if(!document.getElementById("quiz").hidden&&DB.set.grade==="self"&&!locked){layoutMasu(BY[curQ().id])}});
+document.getElementById("mainMap").setAttribute("viewBox",WHOLE.join(" "));
+renderHome();
+</script>
