@@ -136,6 +136,11 @@ th.n{text-align:right}
 .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.mid{background:var(--mid-bg);color:var(--mid)} .chip.ng{background:var(--ng-bg);color:var(--ng)} .chip.none{background:var(--line);color:var(--sub)}
 .hist{display:flex;flex-direction:column;gap:6px}
 .hist div{display:flex;justify-content:space-between;gap:12px;background:var(--card);border-radius:10px;padding:.4em .8em;box-shadow:inset 0 0 0 1.5px var(--line);font-variant-numeric:tabular-nums}
+.who{font-size:.85rem;font-weight:700;background:var(--card);box-shadow:inset 0 0 0 2px var(--line);padding:.2em .8em;border-radius:99px;white-space:nowrap;vertical-align:middle}
+.who.parent,.chips button.parent[aria-pressed="true"]{background:var(--mid-bg);color:var(--mid);box-shadow:inset 0 0 0 2px var(--mid)}
+.rename{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.rename input{font-family:inherit;font-size:1rem;padding:.45em .7em;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);width:12em;max-width:100%;-webkit-user-select:text;user-select:text}
+button.small{font-size:.85rem;padding:.4em .9em;border-radius:12px}
 .danger{color:var(--ng)}
 </style>
 
@@ -145,6 +150,9 @@ th.n{text-align:right}
     <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="var(--sea)"/><rect x="12" y="12" width="40" height="40" fill="var(--card)" stroke="var(--masu)" stroke-width="2.5"/><path d="M32 12v40M12 32h40" stroke="var(--masu-soft)" stroke-width="1.5"/><text x="32" y="45" text-anchor="middle" font-size="34" font-family="Klee One,serif" font-weight="600" fill="var(--ink)">県</text></svg>
     <div><h1>都道府県 漢字ドリル</h1><p>光った場所の名前を、ペンで漢字で書こう</p></div>
   </div>
+  <div class="opt"><label>だれがやる？</label><div class="chips" id="optUser"></div>
+    <div class="rename" id="renameArea"></div>
+    <p class="note" id="userNote"></p></div>
   <div class="summary" id="summary"></div>
   <div class="opt"><label>はんい</label><div class="chips" id="optRange"></div></div>
   <div class="opt"><label>もんだいの数</label><div class="chips" id="optCount"></div></div>
@@ -163,6 +171,7 @@ th.n{text-align:right}
 <!-- ============ 出題 ============ -->
 <section id="quiz" class="screen" hidden>
   <div class="topbar">
+    <span class="who" id="whoQuiz"></span>
     <span class="prog" id="prog">1 / 10</span>
     <div class="bar"><i id="barFill"></i></div>
     <span id="quitArea"><button id="quitBtn">やめる</button></span>
@@ -226,7 +235,7 @@ th.n{text-align:right}
 
 <!-- ============ 成績 ============ -->
 <section id="stats" class="screen" hidden><div class="scroll"><div class="center">
-  <div class="homeActions" style="justify-content:space-between"><h2>せいせき</h2><button id="statsBack">ホームへ</button></div>
+  <div class="homeActions" style="justify-content:space-between"><h2>せいせき <span class="who" id="whoStats"></span></h2><button id="statsBack">ホームへ</button></div>
   <div class="legend">
     <span><i style="background:var(--ok)"></i>ばっちり（2回続けて正解）</span>
     <span><i style="background:var(--mid)"></i>もう少し</span>
@@ -238,7 +247,7 @@ th.n{text-align:right}
   <div class="hist" id="hist"></div>
   <h2 style="font-size:1.1rem">都道府県ごと</h2>
   <div class="tableWrap"><table><thead><tr><th>都道府県</th><th class="n">○</th><th class="n">×</th><th>じょうたい</th></tr></thead><tbody id="statTable"></tbody></table></div>
-  <div class="homeActions" id="resetArea"><button class="danger" id="resetBtn">成績をぜんぶけす</button></div>
+  <div class="homeActions" id="resetArea"><button class="danger" id="resetBtn">この人の成績をぜんぶけす</button></div>
 </div></div></section>
 
 <script>
@@ -276,10 +285,21 @@ const OKI_DX=10, OKI_DY=-411;   // 沖縄を左上の枠に移す
 const FOCUS_OVERRIDE={tokyo:[300,248,21,11],kagoshima:[116,337,34,33]};
 
 /* ---------- 保存 ---------- */
-const KEY="todofuken-kanji-v1";
-let DB={pref:{},hist:[],set:{range:"all",count:10,mode:"normal",grade:"self"}};
-try{const s=JSON.parse(localStorage.getItem(KEY)||"null"); if(s){DB={...DB,...s,set:{...DB.set,...(s.set||{})}}}}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}
+const BASEKEY="todofuken-kanji-v1", UKEY="todofuken-kanji-users";
+// ユーザーは3人。1人目は前からの成績をそのまま使う。3人目は親の動作確認用
+let USERS={cur:0,names:["ユーザー1","ユーザー2","おや（動作確認）"]};
+try{const u=JSON.parse(localStorage.getItem(UKEY)||"null"); if(u&&Array.isArray(u.names))USERS={cur:u.cur|0,names:USERS.names.map((n,i)=>u.names[i]||n)}}catch(e){}
+function saveUsers(){try{localStorage.setItem(UKEY,JSON.stringify(USERS))}catch(e){}}
+const userKey=i=>i===0?BASEKEY:BASEKEY+"-u"+i;
+const isParent=()=>USERS.cur===2;
+let DB;
+function loadUser(i){
+  USERS.cur=i; saveUsers();
+  DB={pref:{},hist:[],set:{range:"all",count:10,mode:"normal",grade:"self"}};
+  try{const s=JSON.parse(localStorage.getItem(userKey(i))||"null"); if(s){DB={...DB,...s,set:{...DB.set,...(s.set||{})}}}}catch(e){}
+}
+loadUser(USERS.cur);
+function save(){try{localStorage.setItem(userKey(USERS.cur),JSON.stringify(DB))}catch(e){}}
 function rec(id){return DB.pref[id]||(DB.pref[id]={c:0,w:0,s:0})}
 function status(id){const r=DB.pref[id]; if(!r||(r.c+r.w)===0)return"none"; if(r.s>=2)return"ok"; if(r.s===1)return"mid"; return"ng"}
 const STATUS_LABEL={ok:"ばっちり",mid:"もう少し",ng:"にがて",none:"まだ"};
@@ -360,7 +380,27 @@ function chips(elId,items,key){
 }
 function inRange(key){const r=RANGES.find(r=>r.key===key);return P.filter(p=>!r.regs||r.regs.includes(p.reg))}
 function weakIds(list){return list.filter(p=>{const s=status(p.id);return s==="ng"||s==="mid"}).map(p=>p.id)}
+function renderUsers(){
+  const el=document.getElementById("optUser"); el.innerHTML="";
+  USERS.names.forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.setAttribute("aria-pressed",String(USERS.cur===i));
+    if(i===2)b.classList.add("parent");
+    b.onclick=()=>{loadUser(i);renderHome()};el.appendChild(b)});
+  const ra=document.getElementById("renameArea");
+  ra.innerHTML=`<button class="small" id="renameBtn">なまえをかえる</button>`;
+  document.getElementById("renameBtn").onclick=()=>{
+    ra.innerHTML=`<input id="renameInput" type="text" maxlength="12" aria-label="なまえ"><button class="primary small" id="renameSave">きめる</button><button class="small" id="renameCancel">やめる</button>`;
+    const inp=document.getElementById("renameInput"); inp.value=USERS.names[USERS.cur]; inp.focus(); inp.select();
+    const done=()=>{const v=inp.value.trim(); if(v){USERS.names[USERS.cur]=v;saveUsers()} renderHome()};
+    document.getElementById("renameSave").onclick=done;
+    inp.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();done()}});
+    document.getElementById("renameCancel").onclick=renderHome;
+  };
+  document.getElementById("userNote").textContent=isParent()
+    ?"親の動作確認用です。ここでの成績は、子どもの成績とは別に記録されます。"
+    :"成績は人ごとに別々に記録されます。";
+}
 function renderHome(){
+  renderUsers();
   const cnt={ok:0,mid:0,ng:0,none:0}; P.forEach(p=>cnt[status(p.id)]++);
   document.getElementById("summary").innerHTML=
     `<div><b style="color:var(--ok)">${cnt.ok}</b><span>ばっちり</span></div><div><b style="color:var(--mid)">${cnt.mid}</b><span>もう少し</span></div><div><b style="color:var(--ng)">${cnt.ng}</b><span>にがて</span></div><div><b>${cnt.none}</b><span>まだ / 47</span></div>`;
@@ -392,6 +432,8 @@ function pickQuestions(){
 }
 let Q=null;
 function startQuiz(ids,rangeKey){
+  document.getElementById("whoQuiz").textContent=USERS.names[USERS.cur];
+  document.getElementById("whoQuiz").classList.toggle("parent",isParent());
   Q={queue:ids.map(id=>({id,again:false})),i:0,total:ids.length,first:{},range:rangeKey||DB.set.range,startedRange:rangeKey?"まちがえた所":RANGES.find(r=>r.key===DB.set.range).label};
   show("quiz"); measure(); curVB=WHOLE.slice(); nextQ();
 }
@@ -529,6 +571,7 @@ document.getElementById("toHomeBtn").onclick=()=>{renderHome();show("home")};
 /* ---------- 成績 ---------- */
 const statsEls=buildMap(document.getElementById("statsMap"));
 function renderStats(){
+  document.getElementById("whoStats").textContent=USERS.names[USERS.cur];
   for(const id in statsEls){statsEls[id].setAttribute("class","pref "+({ok:"s-ok",mid:"s-mid",ng:"s-ng",none:""})[status(id)])}
   const fmt=t=>{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`};
   document.getElementById("hist").innerHTML=DB.hist.length?DB.hist.slice(0,10).map(h=>`<div><span>${fmt(h.t)}　${h.label}</span><b>${h.ok} / ${h.n}</b></div>`).join(""):`<p class="note">まだテストをしていません。ホームの「はじめる」からやってみよう。</p>`;
@@ -539,8 +582,8 @@ function renderStats(){
   document.getElementById("statTable").innerHTML=rows;
   resetResetBtn();
 }
-function resetResetBtn(){document.getElementById("resetArea").innerHTML=`<button class="danger" id="resetBtn">成績をぜんぶけす</button>`;
-  document.getElementById("resetBtn").onclick=()=>{document.getElementById("resetArea").innerHTML=`<span>本当にけしますか？もとにもどせません。</span><button class="danger" id="rYes">けす</button><button id="rNo">やめる</button>`;
+function resetResetBtn(){document.getElementById("resetArea").innerHTML=`<button class="danger" id="resetBtn">この人の成績をぜんぶけす</button>`;
+  document.getElementById("resetBtn").onclick=()=>{document.getElementById("resetArea").innerHTML=`<span>${USERS.names[USERS.cur]}の成績を本当にけしますか？もとにもどせません。</span><button class="danger" id="rYes">けす</button><button id="rNo">やめる</button>`;
     document.getElementById("rYes").onclick=()=>{DB.pref={};DB.hist=[];save();renderStats()};document.getElementById("rNo").onclick=resetResetBtn}}
 document.getElementById("statsBtn").onclick=()=>{renderStats();show("stats")};
 document.getElementById("statsBack").onclick=()=>{renderHome();show("home")};
