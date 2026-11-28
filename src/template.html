@@ -75,24 +75,27 @@ h1,h2{text-wrap:balance;margin:0;line-height:1.25}
 .quizBody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:16px}
 @media (orientation:portrait),(max-width:760px){.quizBody{grid-template-columns:1fr;grid-template-rows:minmax(0,.7fr) minmax(0,1.3fr)}}
 .mapPanel{position:relative;background:var(--sea);border-radius:20px;overflow:hidden;min-height:220px}
-.mapPanel>svg.main{position:absolute;inset:0;width:100%;height:100%}
+.mapPanel>svg.main{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.zoomBtns{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.zoomBtns button{padding:.4em .75em;font-size:1rem;border-radius:12px;background:color-mix(in srgb,var(--card) 90%,transparent)}
+.zoomBtns #zIn,.zoomBtns #zOut{font-size:1.3rem;padding:.15em .7em}
 .mini{position:absolute;left:10px;top:10px;width:110px;background:color-mix(in srgb,var(--sea) 80%,transparent);border-radius:10px;box-shadow:inset 0 0 0 1.5px var(--border)}
 .mini svg{display:block;width:100%;height:auto}
-.pref{fill:var(--land);stroke:var(--border);stroke-width:.35;stroke-linejoin:round;transition:fill .25s}
-.pref.on{fill:var(--target);stroke:var(--target-ink);stroke-width:.6}
+.pref{fill:var(--land);stroke:var(--border);stroke-width:1px;vector-effect:non-scaling-stroke;stroke-linejoin:round;transition:fill .25s}
+.pref.on{fill:var(--target);stroke:var(--target-ink);stroke-width:2px}
 .pref.dim{fill:color-mix(in srgb,var(--land) 70%,var(--sea))}
 .okiFrame{fill:none;stroke:var(--border);stroke-width:.6;stroke-dasharray:2 1.5}
 .ring{fill:none;stroke:var(--target);stroke-width:1.4;animation:pulse 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes pulse{0%,100%{opacity:.9;transform:scale(1)}50%{opacity:.25;transform:scale(1.18)}}
 @media (prefers-reduced-motion:reduce){.ring{animation:none}}
 .quizBody.test{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr)}
-@media (orientation:portrait),(max-width:760px){.quizBody.test{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}}
-.badge circle{fill:var(--card);stroke:var(--ink);stroke-width:.5}
+@media (orientation:portrait),(max-width:760px){.quizBody.test{grid-template-columns:1fr;grid-template-rows:minmax(0,.85fr) minmax(0,1.15fr)}}
+.badge circle{fill:var(--card);stroke:var(--ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .badge text{fill:var(--ink);font-family:var(--f-ui);font-weight:900;text-anchor:middle;dominant-baseline:central}
 .badge.done circle{fill:var(--line);stroke:var(--sub)} .badge.done text{fill:var(--sub)}
-.badge.cur circle{fill:var(--target);stroke:var(--target-ink);stroke-width:.8} .badge.cur text{fill:#fff}
-.leader{stroke:var(--ink);stroke-width:.35;fill:none}
-.leader.done{stroke:var(--sub)} .leader.cur{stroke:var(--target-ink);stroke-width:.6}
+.badge.cur circle{fill:var(--target);stroke:var(--target-ink);stroke-width:2px} .badge.cur text{fill:#fff}
+.leader{stroke:var(--ink);fill:none}
+.leader.done{stroke:var(--sub)} .leader.cur{stroke:var(--target-ink)}
 .anchorDot{fill:var(--ink)} .anchorDot.cur{fill:var(--target-ink)}
 .viewRect{fill:none;stroke:var(--ng);stroke-width:2}
 
@@ -224,6 +227,7 @@ button.small{font-size:.85rem;padding:.4em .9em;border-radius:12px}
     <div class="mapPanel" id="mapPanel">
       <svg class="main" id="mainMap" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="mini" id="miniBox" hidden><svg id="miniMap" viewBox="0 0 438 392"></svg></div>
+      <div class="zoomBtns"><button id="zIn" aria-label="大きく">＋</button><button id="zOut" aria-label="小さく">－</button><button id="zAll">ぜんたい</button><button id="zHere" hidden>今の番号</button></div>
     </div>
     <div class="answerPanel" id="answerPanel">
       <p class="prompt"><span id="promptMain">オレンジ色の都道府県の名前を漢字で書こう</span><small id="promptSub"></small></p>
@@ -342,7 +346,7 @@ const OKI_DX=10, OKI_DY=-411;   // 沖縄を左上の枠に移す
 const FOCUS_OVERRIDE={tokyo:[300,248,21,11],kagoshima:[116,337,34,33]};
 
 /* ---------- 保存 ---------- */
-const APP_VER=5;
+const APP_VER=6;
 const BASEKEY="todofuken-kanji-v1", UKEY="todofuken-kanji-users";
 // ユーザーは3人。1人目は前からの成績をそのまま使う。3人目は親の動作確認用
 let USERS={cur:0,names:["ユーザー1","ユーザー2","おや（動作確認）"]};
@@ -423,14 +427,51 @@ function pad([x,y,w,h],f,min){const cx=x+w/2,cy=y+h/2;w=Math.max(w*(1+f),min);h=
 const WHOLE=[0,0,438,392];
 let curVB=WHOLE.slice(),anim=0;
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function applyVB(vb){curVB=vb;document.getElementById("mainMap").setAttribute("viewBox",vb.join(" "));onView()}
 function setVB(to){
-  const svg=document.getElementById("mainMap");
   cancelAnimationFrame(anim);
   const from=curVB.slice(), t0=performance.now(), dur=reduce?0:450;
   const step=t=>{const k=dur?Math.min(1,(t-t0)/dur):1, e=1-Math.pow(1-k,3);
-    curVB=from.map((v,i)=>v+(to[i]-v)*e); svg.setAttribute("viewBox",curVB.join(" "));
+    applyVB(from.map((v,i)=>v+(to[i]-v)*e));
     if(k<1)anim=requestAnimationFrame(step)};
   anim=requestAnimationFrame(step);
+}
+/* 地図の拡大・移動（2本指で拡大、1本指で移動） */
+function unitsPerPx(vb=curVB){const svg=document.getElementById("mainMap");return Math.max(vb[2]/svg.clientWidth,vb[3]/svg.clientHeight)}
+function clampVB([x,y,w,h]){
+  const ar=h/w, maxW=WHOLE[2]*1.15, minW=30;
+  w=Math.min(maxW,Math.max(minW,w)); h=w*ar;
+  const cx=Math.min(WHOLE[2],Math.max(0,x+w/2)), cy=Math.min(WHOLE[3],Math.max(0,y+h/2));
+  return[cx-w/2,cy-h/2,w,h];
+}
+function zoomAt(f,px,py){ // f>1 で拡大。px,py は画面上の位置（なければ中心）
+  const svg=document.getElementById("mainMap"),r=svg.getBoundingClientRect(),u=unitsPerPx();
+  const ox=(r.width*u-curVB[2])/2, oy=(r.height*u-curVB[3])/2;
+  const mx=px==null?curVB[0]+curVB[2]/2:curVB[0]-ox+(px-r.left)*u, my=py==null?curVB[1]+curVB[3]/2:curVB[1]-oy+(py-r.top)*u;
+  const w=curVB[2]/f,h=curVB[3]/f;
+  applyVB(clampVB([mx-(mx-curVB[0])/f,my-(my-curVB[1])/f,w,h]));
+}
+(function(){
+  const svg=document.getElementById("mainMap"); const pts=new Map(); let last=null;
+  const mid=()=>{const a=[...pts.values()];return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}};
+  svg.addEventListener("pointerdown",e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});cancelAnimationFrame(anim);last=pts.size>=2?mid():{x:e.clientX,y:e.clientY}});
+  svg.addEventListener("pointermove",e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    const u=unitsPerPx();
+    if(pts.size>=2){const m=mid();if(last&&last.d){applyVB(clampVB([curVB[0]-(m.x-last.x)*u,curVB[1]-(m.y-last.y)*u,curVB[2],curVB[3]]));zoomAt(m.d/last.d,m.x,m.y)}last=m}
+    else{if(last){applyVB(clampVB([curVB[0]-(e.clientX-last.x)*u,curVB[1]-(e.clientY-last.y)*u,curVB[2],curVB[3]]))}last={x:e.clientX,y:e.clientY}}});
+  const up=e=>{pts.delete(e.pointerId);last=pts.size>=2?mid():(pts.size===1?[...pts.values()][0]:null)};
+  svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
+  svg.addEventListener("wheel",e=>{e.preventDefault();zoomAt(e.deltaY<0?1.15:1/1.15,e.clientX,e.clientY)},{passive:false});
+  document.getElementById("zIn").onclick=()=>{cancelAnimationFrame(anim);zoomAt(1.4)};
+  document.getElementById("zOut").onclick=()=>{cancelAnimationFrame(anim);zoomAt(1/1.4)};
+  document.getElementById("zAll").onclick=()=>setVB(Q&&Q.test?Q.vb:WHOLE.slice());
+  document.getElementById("zHere").onclick=()=>{if(Q&&Q.test)setVB(focusVB(curQ().id))};
+})();
+let viewRaf=0;
+function onView(){
+  document.getElementById("miniBox").hidden=curVB[2]>330;   // 日本全体が見えているときは小さい地図はいらない
+  viewRect.setAttribute("x",curVB[0]);viewRect.setAttribute("y",curVB[1]);viewRect.setAttribute("width",curVB[2]);viewRect.setAttribute("height",curVB[3]);
+  if(Q&&Q.test&&Q.badges&&!viewRaf)viewRaf=requestAnimationFrame(()=>{viewRaf=0;layoutBadges()});
 }
 function zoomFor(id,rangeKey){
   const p=BY[id];
@@ -449,7 +490,6 @@ function highlight(id,vb){
   ring.setAttribute("cx",x+w/2);ring.setAttribute("cy",y+h/2);ring.setAttribute("r",r);
   ring.parentNode.appendChild(ring);
   viewRect.setAttribute("x",vb[0]);viewRect.setAttribute("y",vb[1]);viewRect.setAttribute("width",vb[2]);viewRect.setAttribute("height",vb[3]);
-  document.getElementById("miniBox").hidden=false;
 }
 
 /* ---------- テスト（全体地図に番号） ---------- */
@@ -477,35 +517,51 @@ function testView(ids,rangeKey){
   if(rangeKey==="all")return WHOLE.slice();
   return pad(union(ids),.12,80);
 }
-function placeBadges(ids,vb){
+function placeBadges(ids){
   const svg=document.getElementById("mainMap");
   if(badgeG)badgeG.remove();
   badgeG=document.createElementNS(NS,"g"); svg.appendChild(badgeG);
-  const R=Math.max(3.2,vb[2]*.017), fs=R*1.15;
-  const items=ids.map(id=>{const a=labelPoint(id);return{id,ax:a[0],ay:a[1],x:a[0],y:a[1]}});
-  // 重なった番号をおし広げる
-  for(let it=0;it<300;it++){
-    for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
-      const A=items[i],B=items[j];let dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy);const min=2*R+.6;
-      if(d<min){if(d<1e-3){dx=Math.random()-.5;dy=Math.random()-.5;d=Math.hypot(dx,dy)}const m=(min-d)/2;dx/=d;dy/=d;A.x-=dx*m;A.y-=dy*m;B.x+=dx*m;B.y+=dy*m}}
-    for(const A of items){A.x+=(A.ax-A.x)*.02;A.y+=(A.ay-A.y)*.02}
-  }
+  const lineG=document.createElementNS(NS,"g"), dotG=document.createElementNS(NS,"g"), labG=document.createElementNS(NS,"g");
+  badgeG.append(lineG,dotG,labG);
   const els={};
-  for(const A of items){
-    const moved=Math.hypot(A.x-A.ax,A.y-A.ay)>R*.45;
-    let line=null,dot=null;
-    if(moved){line=document.createElementNS(NS,"line");Object.entries({x1:A.ax,y1:A.ay,x2:A.x,y2:A.y,class:"leader"}).forEach(([k,v])=>line.setAttribute(k,v));badgeG.appendChild(line);
-      dot=document.createElementNS(NS,"circle");Object.entries({cx:A.ax,cy:A.ay,r:R*.22,class:"anchorDot"}).forEach(([k,v])=>dot.setAttribute(k,v));badgeG.appendChild(dot)}
-    const g=document.createElementNS(NS,"g");g.setAttribute("class","badge");
-    g.innerHTML=`<circle cx="${A.x}" cy="${A.y}" r="${R}"></circle><text x="${A.x}" y="${A.y}" font-size="${fs*(Q.num[A.id]>9?.85:1)}">${Q.num[A.id]}</text>`;
-    badgeG.appendChild(g); els[A.id]={g,line,dot};
+  for(const id of ids){const a=labelPoint(id);
+    const line=document.createElementNS(NS,"line");line.setAttribute("class","leader");lineG.appendChild(line);
+    const dot=document.createElementNS(NS,"circle");dot.setAttribute("class","anchorDot");dotG.appendChild(dot);
+    const g=document.createElementNS(NS,"g");g.setAttribute("class","badge");g.innerHTML="<circle></circle><text></text>";g.querySelector("text").textContent=Q.num[id];labG.appendChild(g);
+    els[id]={id,ax:a[0],ay:a[1],g,line,dot,c:g.querySelector("circle"),t:g.querySelector("text")};}
+  Q.badges=els; layoutBadges();
+}
+// 番号は画面上でいつも同じ大きさ。県の中の点から線で指し、重なる番号は外へずらす
+function layoutBadges(){
+  const u=unitsPerPx(), R=14*u, fs=R*1.15, vb=curVB, m=R*3;
+  const items=Object.values(Q.badges).filter(b=>{const vis=b.ax>vb[0]-m&&b.ax<vb[0]+vb[2]+m&&b.ay>vb[1]-m&&b.ay<vb[1]+vb[3]+m;b.g.style.display=b.line.style.display=b.dot.style.display=vis?"":"none";return vis});
+  // 最初は点の右上に置く
+  for(const A of items){A.x=A.ax+R*.9;A.y=A.ay-R*.9}
+  for(let it=0;it<160;it++){
+    for(let i=0;i<items.length;i++){const A=items[i];
+      for(let j=i+1;j<items.length;j++){const B=items[j];let dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy);const min=2*R+2*u;
+        if(d<min){if(d<1e-6){dx=1;dy=0;d=1}const k=(min-d)/2;dx/=d;dy/=d;A.x-=dx*k;A.y-=dy*k;B.x+=dx*k;B.y+=dy*k}}
+      // 他の県の点の上にも乗らない
+      for(const B of items){if(B===A)continue;let dx=A.x-B.ax,dy=A.y-B.ay,d=Math.hypot(dx,dy);const min=R+3*u;if(d<min&&d>1e-6){const k=(min-d);A.x+=dx/d*k*.5;A.y+=dy/d*k*.5}}
+      A.x+=(A.ax+R*.9-A.x)*.03;A.y+=(A.ay-R*.9-A.y)*.03;}
   }
-  Q.badges=els;
+  for(const A of items){
+    A.c.setAttribute("cx",A.x);A.c.setAttribute("cy",A.y);A.c.setAttribute("r",R);
+    A.t.setAttribute("x",A.x);A.t.setAttribute("y",A.y);A.t.setAttribute("font-size",fs*(Q.num[A.id]>9?.85:1));
+    A.dot.setAttribute("cx",A.ax);A.dot.setAttribute("cy",A.ay);A.dot.setAttribute("r",3*u);
+    A.line.setAttribute("x1",A.ax);A.line.setAttribute("y1",A.ay);A.line.setAttribute("x2",A.x);A.line.setAttribute("y2",A.y);A.line.style.strokeWidth=1.3*u;
+  }
 }
 function updateBadges(curId){
   for(const id in Q.badges){const b=Q.badges[id], st=id===curId?"cur":(Q.done[id]?"done":"");
-    b.g.setAttribute("class","badge "+st); if(b.line)b.line.setAttribute("class","leader "+st); if(b.dot)b.dot.setAttribute("class","anchorDot "+st);
+    b.g.setAttribute("class","badge "+st); b.line.setAttribute("class","leader "+st); b.dot.setAttribute("class","anchorDot "+st);
     if(st==="cur"){b.g.parentNode.appendChild(b.g)}}
+}
+// テストで今の番号のまわりに寄る（全国なら約2.5倍）
+function focusVB(id){
+  if(Q.range!=="all")return Q.vb.slice();
+  const [x,y]=labelPoint(id), w=WHOLE[2]/2.5, svg=document.getElementById("mainMap"), h=w*svg.clientHeight/svg.clientWidth;
+  return clampVB([x-w/2,y-h/2,w,h]);
 }
 
 /* ---------- 画面切りかえ ---------- */
@@ -588,10 +644,11 @@ function startQuiz(ids,rangeKey){
   Q={queue:ids.map(id=>({id,again:false})),i:0,total:ids.length,first:{},range:rangeKey||DB.set.range,startedRange:(rangeKey?"まちがえた所":RANGES.find(r=>r.key===DB.set.range).label)+(test?"・テスト":""),
      test,num:Object.fromEntries(ids.map((id,i)=>[id,i+1])),done:{}};
   document.getElementById("quizBody").classList.toggle("test",test);
+  document.getElementById("zHere").hidden=!test;
   show("quiz"); measure(); curVB=WHOLE.slice();
   if(badgeG){badgeG.remove();badgeG=null}
   if(test){Q.vb=testView(ids,Q.range);document.getElementById("mainMap").setAttribute("viewBox",Q.vb.join(" "));curVB=Q.vb.slice();
-    requestAnimationFrame(()=>{placeBadges(ids,Q.vb);nextQ()})}
+    requestAnimationFrame(()=>{placeBadges(ids);nextQ()})}
   else nextQ();
 }
 document.getElementById("startBtn").onclick=()=>{
@@ -654,7 +711,8 @@ function nextQ(){
   document.getElementById("promptSub").textContent=p.suf?`「${p.suf}」は書かなくてOK。マス${p.name.length}こに書いてね`:`マス${p.name.length}こに書いてね`;
   if(Q.test){
     for(const k in mainEls)mainEls[k].classList.toggle("on",k===q.id);
-    ring.style.display="none"; document.getElementById("miniBox").hidden=true; updateBadges(q.id);
+    ring.style.display="none"; updateBadges(q.id);
+    setVB(focusVB(q.id));
     document.getElementById("promptMain").textContent=`${Q.num[q.id]}番の都道府県の名前を漢字で書こう`;
   }else{
     document.getElementById("promptMain").textContent="オレンジ色の都道府県の名前を漢字で書こう";
