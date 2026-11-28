@@ -54,7 +54,7 @@ h1,h2{text-wrap:balance;margin:0;line-height:1.25}
 .brand svg{flex:none;width:56px;height:56px}
 .brand h1{font-size:1.8rem;font-weight:900;letter-spacing:.04em}
 .brand p{margin:0;color:var(--sub)}
-.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .summary div{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 2px var(--line)}
 .summary b{display:block;font-size:1.6rem;font-variant-numeric:tabular-nums;line-height:1.2}
 .summary span{font-size:.85rem;color:var(--sub)}
@@ -287,9 +287,8 @@ button.small{font-size:.85rem;padding:.4em .9em;border-radius:12px}
   <div class="twoCol">
     <div class="paneL">
       <div class="legend">
-        <span><i style="background:var(--ok)"></i>ばっちり（2回続けて正解）</span>
-        <span><i style="background:var(--mid)"></i>もう少し</span>
-        <span><i style="background:var(--ng)"></i>にがて</span>
+        <span><i style="background:var(--ok)"></i>おぼえた</span>
+        <span><i style="background:var(--ng)"></i>にがて（別の日に2回正解でおぼえたに）</span>
         <span><i style="background:var(--land)"></i>まだ</span>
       </div>
       <div class="statsMap"><svg id="statsMap" viewBox="0 0 438 392" preserveAspectRatio="xMidYMid meet"></svg></div>
@@ -346,7 +345,7 @@ const OKI_DX=10, OKI_DY=-411;   // 沖縄を左上の枠に移す
 const FOCUS_OVERRIDE={tokyo:[300,248,21,11],kagoshima:[116,337,34,33]};
 
 /* ---------- 保存 ---------- */
-const APP_VER=6;
+const APP_VER=7;
 const BASEKEY="todofuken-kanji-v1", UKEY="todofuken-kanji-users";
 // ユーザーは3人。1人目は前からの成績をそのまま使う。3人目は親の動作確認用
 let USERS={cur:0,names:["ユーザー1","ユーザー2","おや（動作確認）"]};
@@ -367,19 +366,26 @@ function save(){try{localStorage.setItem(userKey(USERS.cur),JSON.stringify(DB))}
 // 成績 = 古い分の集計（DB.pref）＋ 最近の答えの記録（DB.log）。親の訂正（fix）があればそちらを使う
 const LOG_MAX=300;
 const verdict=r=>r.fix==null?r.ok:r.fix;
+// にがて＝一度でも間違えた県。間違えた日とは別の日に2日正解すると「おぼえた」になる
+const dayOf=t=>{const d=new Date(t);return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
+function applyAns(st,ok,t){
+  if(ok){st.c++; if(st.lw!=null){const d=dayOf(t); if(d!==st.lwd&&!st.days.includes(d))st.days.push(d)}}
+  else{st.w++; st.lw=t; st.lwd=dayOf(t); st.days=[]}
+}
 function prefStatsOf(db,id){
-  const a=db.pref[id]||{c:0,w:0,s:0}; let c=a.c,w=a.w,s=0,brk=false;
-  for(let i=db.log.length-1;i>=0;i--){const r=db.log[i]; if(r.id!==id)continue;
-    if(verdict(r)){c++; if(!brk)s++}else{w++; brk=true}}
-  if(!brk)s+=a.s||0;
-  return{c,w,s};
+  const a=db.pref[id]||{c:0,w:0};
+  // 前の版の集計（日付なし）で×があれば、日付不明の×として扱う
+  const st={c:a.c||0,w:a.w||0,lw:a.lw!=null?a.lw:(a.w?0:null),lwd:a.lwd!=null?a.lwd:(a.w?0:null),days:(a.days||[]).slice()};
+  for(const r of db.log){if(r.id===id)applyAns(st,verdict(r),r.t)}
+  return st;
 }
 const prefStats=id=>prefStatsOf(DB,id);
-function status(id){const r=prefStats(id); if((r.c+r.w)===0)return"none"; if(r.s>=2)return"ok"; if(r.s===1)return"mid"; return"ng"}
+function statusOf(st){if(st.c+st.w===0)return"none"; if(st.w===0||st.days.length>=2)return"ok"; return"ng"}
+function status(id){return statusOf(prefStats(id))}
 function pushLog(db,rec){
   db.log.push(rec);
-  while(db.log.length>LOG_MAX){const o=db.log.shift(), a=db.pref[o.id]||(db.pref[o.id]={c:0,w:0,s:0});
-    if(verdict(o)){a.c++;a.s=(a.s||0)+1}else{a.w++;a.s=0}}
+  while(db.log.length>LOG_MAX){const o=db.log.shift(), st=prefStatsOf({pref:db.pref,log:[]},o.id);
+    applyAns(st,verdict(o),o.t); db.pref[o.id]={c:st.c,w:st.w,lw:st.lw,lwd:st.lwd,days:st.days}}
 }
 function readDB(i){
   if(i===USERS.cur)return DB;
@@ -389,7 +395,7 @@ function readDB(i){
   return d;
 }
 function writeDB(i,d){try{localStorage.setItem(userKey(i),JSON.stringify(d))}catch(e){}}
-const STATUS_LABEL={ok:"ばっちり",mid:"もう少し",ng:"にがて",none:"まだ"};
+const STATUS_LABEL={ok:"おぼえた",ng:"にがて",none:"まだ"};
 
 /* ---------- 地図 ---------- */
 const NS="http://www.w3.org/2000/svg";
@@ -576,7 +582,7 @@ function chips(elId,items,key){
     b.onclick=()=>{DB.set[key]=v;save();renderHome()};el.appendChild(b)}
 }
 function inRange(key){const r=RANGES.find(r=>r.key===key);return P.filter(p=>!r.regs||r.regs.includes(p.reg))}
-function weakIds(list){return list.filter(p=>{const s=status(p.id);return s==="ng"||s==="mid"}).map(p=>p.id)}
+function weakIds(list){return list.filter(p=>{const s=status(p.id);return s==="ng"}).map(p=>p.id)}
 function renderUsers(){
   const el=document.getElementById("optUser"); el.innerHTML="";
   USERS.names.forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.setAttribute("aria-pressed",String(USERS.cur===i));
@@ -598,9 +604,9 @@ function renderUsers(){
 }
 function renderHome(){
   renderUsers();
-  const cnt={ok:0,mid:0,ng:0,none:0}; P.forEach(p=>cnt[status(p.id)]++);
+  const cnt={ok:0,ng:0,none:0}; P.forEach(p=>cnt[status(p.id)]++);
   document.getElementById("summary").innerHTML=
-    `<div><b style="color:var(--ok)">${cnt.ok}</b><span>ばっちり</span></div><div><b style="color:var(--mid)">${cnt.mid}</b><span>もう少し</span></div><div><b style="color:var(--ng)">${cnt.ng}</b><span>にがて</span></div><div><b>${cnt.none}</b><span>まだ / 47</span></div>`;
+    `<div><b style="color:var(--ok)">${cnt.ok}</b><span>おぼえた</span></div><div><b style="color:var(--ng)">${cnt.ng}</b><span>にがて</span></div><div><b>${cnt.none}</b><span>まだ / 47</span></div>`;
   chips("optRange",RANGES.map(r=>[r.key,r.label]),"range");
   chips("optCount",[[10,"10もん"],[20,"20もん"],[0,"ぜんぶ"]],"count");
   chips("optStyle",[["practice","れんしゅう（拡大）"],["test","テスト（全体地図）"]],"style");
@@ -613,7 +619,7 @@ function renderHome(){
   const weak=weakIds(inRange(DB.set.range));
   document.getElementById("modeNote").textContent= DB.set.mode==="normal"
     ? "まちがえたことのある県ほど、よく出ます。"
-    : (weak.length?`このはんいの「にがて」「もう少し」の ${weak.length} こだけを出します。`:"このはんいに、にがてな県はまだありません。");
+    : (weak.length?`このはんいの「にがて」${weak.length} こだけを出します。`:"このはんいに、にがてな県はまだありません。");
   document.getElementById("gradeNote").textContent= DB.set.grade==="self"
     ? "マスにペンで書いて、おてほんと見くらべて○か×をつけます。"
     : "iPadの手書き入力（スクリブル）で文字にして、自動で○×します。設定 →「Apple Pencil」→「スクリブル」をオンにして、日本語キーボードを入れておいてください。";
@@ -630,7 +636,7 @@ function pickQuestions(){
   if(DB.set.mode==="weak"){pool=weakIds(list); if(!pool.length)return null}
   else pool=list.map(p=>p.id);
   const n=DB.set.count?Math.min(DB.set.count,pool.length):pool.length;
-  const wt=id=>({ng:5,mid:3,none:2,ok:1})[status(id)];
+  const wt=id=>({ng:5,none:2,ok:1})[status(id)];
   const bag=pool.map(id=>({id,k:Math.pow(Math.random(),1/wt(id))}));  // 重みつき抽選
   bag.sort((a,b)=>b.k-a.k);
   return bag.slice(0,n).map(b=>b.id);
@@ -802,13 +808,14 @@ const statsEls=buildMap(document.getElementById("statsMap"));
 let statReg="北海道";
 function renderStats(){
   document.getElementById("whoStats").textContent=USERS.names[USERS.cur];
-  for(const id in statsEls){statsEls[id].setAttribute("class","pref "+({ok:"s-ok",mid:"s-mid",ng:"s-ng",none:""})[status(id)])}
+  for(const id in statsEls){statsEls[id].setAttribute("class","pref "+({ok:"s-ok",ng:"s-ng",none:""})[status(id)])}
   const fmt=t=>{const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`};
   document.getElementById("hist").innerHTML=DB.hist.length?DB.hist.slice(0,3).map(h=>`<div><span>${fmt(h.t)}　${h.label}</span><b>${h.ok} / ${h.n}</b></div>`).join(""):`<p class="note">まだテストをしていません。</p>`;
   const rg=document.getElementById("statRegion"); rg.innerHTML="";
   for(const reg of REG_ORDER){const b=document.createElement("button");b.textContent=reg;b.setAttribute("aria-pressed",String(reg===statReg));b.onclick=()=>{statReg=reg;renderStats()};rg.appendChild(b)}
-  document.getElementById("statTable").innerHTML=P.filter(p=>p.reg===statReg).map(p=>{const r=prefStats(p.id),s=status(p.id);
-    return`<tr><td>${p.name}${p.suf}</td><td class="n">${r.c}</td><td class="n">${r.w}</td><td><span class="chip ${s}">${STATUS_LABEL[s]}</span></td></tr>`}).join("");
+  document.getElementById("statTable").innerHTML=P.filter(p=>p.reg===statReg).map(p=>{const r=prefStats(p.id),s=statusOf(r);
+    const lab=s==="ng"?`にがて（あと${2-r.days.length}日）`:STATUS_LABEL[s];
+    return`<tr><td>${p.name}${p.suf}</td><td class="n">${r.c}</td><td class="n">${r.w}</td><td><span class="chip ${s}">${lab}</span></td></tr>`}).join("");
   resetResetBtn();
 }
 function resetResetBtn(){document.getElementById("resetArea").innerHTML=`<button class="danger" id="resetBtn">この人の成績をぜんぶけす</button>`;
