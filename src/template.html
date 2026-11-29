@@ -48,6 +48,8 @@ h1,h2{text-wrap:balance;margin:0;line-height:1.25}
 .homeGrid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 44px;align-content:center;max-width:1120px;margin:0 auto;width:100%}
 @media (orientation:portrait),(max-width:760px){.homeGrid{grid-template-columns:minmax(0,1fr);max-width:720px}}
 .col{display:flex;flex-direction:column;gap:18px;min-width:0}
+.roundBox{display:flex;align-items:center;gap:12px;font-weight:700;font-size:.95rem;font-variant-numeric:tabular-nums}
+.roundBox .bar i{background:var(--ok)}
 .userRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .parentBtn{background:var(--mid-bg);color:var(--mid);box-shadow:inset 0 0 0 2px var(--mid)}
 .brand{display:flex;align-items:center;gap:16px}
@@ -195,8 +197,10 @@ button.small{font-size:.85rem;padding:.4em .9em;border-radius:12px}
       <div class="userRow"><div class="chips" id="optUser"></div><div class="rename" id="renameArea"></div></div>
       <p class="note" id="userNote"></p></div>
     <div class="summary" id="summary"></div>
+    <div class="roundBox"><span id="roundTxt"></span><div class="bar"><i id="roundFill"></i></div></div>
     <div class="homeActions">
       <button class="primary big" id="startBtn">はじめる</button>
+      <button id="restBtn">まだ出ていない県ぜんぶ</button>
       <button id="statsBtn">せいせきを見る</button>
       <button class="parentBtn" id="reviewBtn" hidden>子どもの答えをチェック</button>
     </div>
@@ -345,7 +349,7 @@ const OKI_DX=10, OKI_DY=-411;   // 沖縄を左上の枠に移す
 const FOCUS_OVERRIDE={tokyo:[300,248,21,11],kagoshima:[116,337,34,33]};
 
 /* ---------- 保存 ---------- */
-const APP_VER=7;
+const APP_VER=8;
 const BASEKEY="todofuken-kanji-v1", UKEY="todofuken-kanji-users";
 // ユーザーは3人。1人目は前からの成績をそのまま使う。3人目は親の動作確認用
 let USERS={cur:0,names:["ユーザー1","ユーザー2","おや（動作確認）"]};
@@ -359,6 +363,9 @@ function loadUser(i){
   DB={pref:{},hist:[],log:[],set:{range:"all",count:10,mode:"normal",grade:"self"}};
   try{const s=JSON.parse(localStorage.getItem(userKey(i))||"null"); if(s){DB={...DB,...s,set:{...DB.set,...(s.set||{})}}}}catch(e){}
   if(!Array.isArray(DB.log))DB.log=[];
+  // 1周（47県）の中で、もう出た県。はじめは今までに答えた県から作る
+  if(!Array.isArray(DB.round)){DB.round=[...new Set(DB.log.map(r=>r.id))];DB.roundNo=1;if(DB.round.length>=P.length){DB.round=[];DB.roundNo=2}}
+  if(!DB.roundNo)DB.roundNo=1;
   DB.set.grade="self"; if(!DB.set.style)DB.set.style="practice";   // 自動（スクリブル）は使わない
 }
 loadUser(USERS.cur);
@@ -604,6 +611,11 @@ function renderUsers(){
 }
 function renderHome(){
   renderUsers();
+  const done=DB.round.length;
+  document.getElementById("roundTxt").textContent=`${DB.roundNo}周目　${done} / ${P.length} 県`;
+  document.getElementById("roundFill").style.width=(done/P.length*100)+"%";
+  const rest=remainingIds(DB.set.range), rb2=document.getElementById("restBtn");
+  rb2.textContent=`まだ出ていない県ぜんぶ（のこり ${rest.length}）`; rb2.disabled=!rest.length;
   const cnt={ok:0,ng:0,none:0}; P.forEach(p=>cnt[status(p.id)]++);
   document.getElementById("summary").innerHTML=
     `<div><b style="color:var(--ok)">${cnt.ok}</b><span>おぼえた</span></div><div><b style="color:var(--ng)">${cnt.ng}</b><span>にがて</span></div><div><b>${cnt.none}</b><span>まだ / 47</span></div>`;
@@ -618,7 +630,7 @@ function renderHome(){
   chips("optGrade",[["self","じぶんで○×（手書き）"],["auto","自動（スクリブル）"]],"grade");
   const weak=weakIds(inRange(DB.set.range));
   document.getElementById("modeNote").textContent= DB.set.mode==="normal"
-    ? "まちがえたことのある県ほど、よく出ます。"
+    ? "1周（47県）するまで、同じ県は出ません。"
     : (weak.length?`このはんいの「にがて」${weak.length} こだけを出します。`:"このはんいに、にがてな県はまだありません。");
   document.getElementById("gradeNote").textContent= DB.set.grade==="self"
     ? "マスにペンで書いて、おてほんと見くらべて○か×をつけます。"
@@ -630,16 +642,21 @@ function renderHome(){
 }
 
 /* ---------- 出題の組み立て ---------- */
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function remainingIds(rangeKey){return inRange(rangeKey).map(p=>p.id).filter(id=>!DB.round.includes(id))}
 function pickQuestions(){
-  const list=inRange(DB.set.range);
-  let pool;
-  if(DB.set.mode==="weak"){pool=weakIds(list); if(!pool.length)return null}
-  else pool=list.map(p=>p.id);
-  const n=DB.set.count?Math.min(DB.set.count,pool.length):pool.length;
-  const wt=id=>({ng:5,none:2,ok:1})[status(id)];
-  const bag=pool.map(id=>({id,k:Math.pow(Math.random(),1/wt(id))}));  // 重みつき抽選
-  bag.sort((a,b)=>b.k-a.k);
-  return bag.slice(0,n).map(b=>b.id);
+  const list=inRange(DB.set.range).map(p=>p.id);
+  if(DB.set.mode==="weak"){const pool=weakIds(inRange(DB.set.range)); if(!pool.length)return null;
+    return shuffle(pool).slice(0,DB.set.count||pool.length)}
+  // ふつう：この周でまだ出ていない県から先に出す（同じ県は1周するまで出ない）
+  const n=DB.set.count?Math.min(DB.set.count,list.length):list.length;
+  const rem=shuffle(list.filter(id=>!DB.round.includes(id)));
+  const used=shuffle(list.filter(id=>DB.round.includes(id)));
+  return rem.concat(used).slice(0,n);
+}
+function markAsked(id){
+  if(!DB.round.includes(id))DB.round.push(id);
+  if(DB.round.length>=P.length){DB.round=[];DB.roundNo++}
 }
 let Q=null;
 function startQuiz(ids,rangeKey){
@@ -660,7 +677,12 @@ function startQuiz(ids,rangeKey){
 document.getElementById("startBtn").onclick=()=>{
   const ids=pickQuestions();
   if(!ids){document.getElementById("homeMsg").textContent="にがてな県がないので、「ふつう」で練習しよう。";return}
-  startQuiz(ids);
+  startQuiz(ids); Q.countRound=DB.set.mode!=="weak";
+};
+document.getElementById("restBtn").onclick=()=>{
+  const ids=remainingIds(DB.set.range);
+  if(!ids.length)return;
+  startQuiz(shuffle(ids)); Q.countRound=true;
 };
 
 /* ---------- 手書きマス ---------- */
@@ -755,6 +777,7 @@ function answer(ok){
   pushLog(DB,{t:Date.now(),id:q.id,ok,fix:null,chk:false,mode:self?"self":"auto",
     st:self?packStrokes():null, txt:self?null:norm(document.getElementById("autoInput").value)});
   if(!q.again)Q.first[q.id]=ok;
+  if(Q.countRound&&!q.again)markAsked(q.id);
   Q.done[q.id]=true;
   if(!ok&&!q.again)Q.queue.push({id:q.id,again:true});   // まちがえた県は最後にもう一回
   save(); Q.i++; nextQ();
@@ -820,7 +843,7 @@ function renderStats(){
 }
 function resetResetBtn(){document.getElementById("resetArea").innerHTML=`<button class="danger" id="resetBtn">この人の成績をぜんぶけす</button>`;
   document.getElementById("resetBtn").onclick=()=>{document.getElementById("resetArea").innerHTML=`<span>${USERS.names[USERS.cur]}の成績を本当にけしますか？もとにもどせません。</span><button class="danger" id="rYes">けす</button><button id="rNo">やめる</button>`;
-    document.getElementById("rYes").onclick=()=>{DB.pref={};DB.hist=[];DB.log=[];save();renderStats()};document.getElementById("rNo").onclick=resetResetBtn}}
+    document.getElementById("rYes").onclick=()=>{DB.pref={};DB.hist=[];DB.log=[];DB.round=[];DB.roundNo=1;save();renderStats()};document.getElementById("rNo").onclick=resetResetBtn}}
 document.getElementById("statsBtn").onclick=()=>{renderStats();show("stats")};
 document.getElementById("statsBack").onclick=()=>{renderHome();show("home")};
 
